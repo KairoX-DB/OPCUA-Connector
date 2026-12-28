@@ -55,6 +55,10 @@ impl State {
         self.skipped.as_ref().or(self.stored.as_ref())
     }
 
+    pub fn in_gap(&self) -> bool {
+        self.gap
+    }
+
     fn store(&mut self, mut p: Point, out: &mut Vec<Point>) {
         if let Some(s) = &self.stored
             && p.ts <= s.ts

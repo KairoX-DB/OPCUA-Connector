@@ -16,6 +16,7 @@ async-opcua = { git = "https://github.com/FreeOpcUa/async-opcua", rev = "ffc4f3c
 axum = "0.8"
 axum-server = { version = "0.9.2", features = ["tls-rustls"] }
 base64 = "0.22"
+chrono = "0.4"
 csv = "1"
 flate2 = "1"
 futures = "0.3"
@@ -31,7 +32,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tokio = { version = "1", features = ["full"] }
-tokio-stream = { version = "0.1", features = ["sync"] }
+
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
