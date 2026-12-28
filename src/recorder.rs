@@ -269,10 +269,7 @@ mod tests {
         s.reading(bad(T + 2000), &rule, T + 2000, &mut out);
         s.reading(bad(T + 3000), &rule, T + 3000, &mut out);
         s.reading(r(T + 9000, 5.0), &rule, T + 9000, &mut out);
-        assert_eq!(
-            short(&out),
-            [(1000, 5.0, "good"), (2000, 5.0, "bad"), (3000, 5.0, "bad"), (9000, 5.0, "good")]
-        );
+        assert_eq!(short(&out), [(1000, 5.0, "good"), (2000, 5.0, "bad"), (3000, 5.0, "bad"), (9000, 5.0, "good")]);
     }
 
     #[test]
@@ -283,10 +280,7 @@ mod tests {
         s.reading(r(T + 1500, 6.0), &rule, T + 1500, &mut out);
         s.tick(&rule, T + 2000, &mut out);
         s.tick(&rule, T + 3000, &mut out);
-        assert_eq!(
-            short(&out),
-            [(0, 5.0, "good"), (1000, 5.0, "good"), (2000, 6.0, "good"), (3000, 6.0, "good")]
-        );
+        assert_eq!(short(&out), [(0, 5.0, "good"), (1000, 5.0, "good"), (2000, 6.0, "good"), (3000, 6.0, "good")]);
     }
 
     #[test]

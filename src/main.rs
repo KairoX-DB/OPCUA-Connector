@@ -120,7 +120,9 @@ fn tls_files(dir: &Path) -> anyhow::Result<(String, String)> {
     let (cert, key) = (dir.join("page-cert.pem"), dir.join("page-key.pem"));
     if !cert.exists() || !key.exists() {
         let mut names = vec!["localhost".to_string()];
-        names.extend(std::fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()));
+        names.extend(
+            std::fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()),
+        );
         let mut p = rcgen::CertificateParams::new(names)?;
         p.distinguished_name.push(rcgen::DnType::CommonName, "KairoX OPC UA Connector");
         let pair = rcgen::KeyPair::generate()?;

@@ -3,13 +3,12 @@
 use crate::config::{Connection, Login};
 use kairox_core::{Quality, Value};
 use opcua::client::{Client, ClientBuilder, IdentityToken, Session};
-use opcua::crypto::{
-    CertificateStore, CertificateValidationContext, PrivateKey, SecurityPolicy, X509, X509Data,
-};
+use opcua::crypto::{CertificateStore, CertificateValidationContext, PrivateKey, SecurityPolicy, X509, X509Data};
 use opcua::types::{
     AttributeId, BrowseDescription, BrowseDirection, ByteString, ByteStringBody, Context, ContextOwned, DataValue,
-    DynEncodable, EncodingResult, EndpointDescription, Error, GeneratedTypeLoader, MessageSecurityMode, NamespaceMap, NodeClass, NodeId, QualifiedName, ReadValueId, ReferenceDescription, StatusCode,
-    TimestampsToReturn, TypeLoader, TypeLoaderCollection, UserTokenType, Variant,
+    DynEncodable, EncodingResult, EndpointDescription, Error, GeneratedTypeLoader, MessageSecurityMode, NamespaceMap,
+    NodeClass, NodeId, QualifiedName, ReadValueId, ReferenceDescription, StatusCode, TimestampsToReturn, TypeLoader,
+    TypeLoaderCollection, UserTokenType, Variant,
 };
 use serde::Serialize;
 use std::collections::HashSet;
@@ -152,7 +151,8 @@ pub fn cert_info(der: &[u8], host: Option<&str>) -> Option<CertInfo> {
     if let Some(h) = host
         && c.is_hostname_valid(h).is_err()
     {
-        warnings.push(format!("It was not made for the address {h}. This is common when a server was moved or renamed."));
+        warnings
+            .push(format!("It was not made for the address {h}. This is common when a server was moved or renamed."));
     }
     let bits = c.key_length().ok();
     if bits.is_some_and(|b| b < 2048) {
@@ -392,8 +392,10 @@ impl From<String> for ConnectError {
 pub async fn open(
     id: &Identity,
     c: &Connection,
-) -> Result<(Arc<Session>, impl futures::Stream<Item = Result<opcua::client::SessionPollResult, StatusCode>> + use<>), ConnectError>
-{
+) -> Result<
+    (Arc<Session>, impl futures::Stream<Item = Result<opcua::client::SessionPollResult, StatusCode>> + use<>),
+    ConnectError,
+> {
     let client = id.client(c.trusted.clone())?;
     let eps = endpoints(&client, &c.url).await?;
     let Some(mut ep) = eps
@@ -406,7 +408,8 @@ pub async fn open(
         )));
     };
     let needs_cert = c.mode != "None" || c.login != Login::Anonymous;
-    if needs_cert && let Some(info) = cert_info(ep.server_certificate.as_ref(), host_port(&c.url).map(|h| h.0).as_deref())
+    if needs_cert
+        && let Some(info) = cert_info(ep.server_certificate.as_ref(), host_port(&c.url).map(|h| h.0).as_deref())
         && c.trusted.as_ref() != Some(&info.fingerprint)
     {
         let why = if c.trusted.is_some() {
@@ -418,7 +421,8 @@ pub async fn open(
     }
     // Use the address the admin typed: servers often name themselves in a way
     // other computers can't look up.
-    let path = ep.endpoint_url.as_ref().strip_prefix("opc.tcp://").and_then(|r| r.split_once('/')).map(|x| x.1.to_string());
+    let path =
+        ep.endpoint_url.as_ref().strip_prefix("opc.tcp://").and_then(|r| r.split_once('/')).map(|x| x.1.to_string());
     let base = c.url.strip_prefix("opc.tcp://").unwrap_or(&c.url).split('/').next().unwrap_or_default().to_string();
     ep.endpoint_url = format!("opc.tcp://{base}/{}", path.unwrap_or_default()).into();
 
@@ -490,14 +494,21 @@ pub fn explain(s: StatusCode) -> String {
         s if s == StatusCode::BadCertificateUriInvalid || s == StatusCode::BadCertificateInvalid => {
             "The server finds something wrong with the connector's certificate."
         }
-        s if s == StatusCode::BadTimeout => "The server did not answer in time. Check the address, the port and the firewall.",
-        s if s == StatusCode::BadConnectionRejected || s == StatusCode::BadNotConnected || s == StatusCode::BadCommunicationError => {
+        s if s == StatusCode::BadTimeout => {
+            "The server did not answer in time. Check the address, the port and the firewall."
+        }
+        s if s == StatusCode::BadConnectionRejected
+            || s == StatusCode::BadNotConnected
+            || s == StatusCode::BadCommunicationError =>
+        {
             "Nothing answers at this address. Check the address, the port and the firewall."
         }
         s if s == StatusCode::BadConnectionClosed || s == StatusCode::BadSecureChannelClosed => {
             "The server closed the connection."
         }
-        s if s == StatusCode::BadTooManySessions => "The server has no free connection left. Close another client, or raise its limit.",
+        s if s == StatusCode::BadTooManySessions => {
+            "The server has no free connection left. Close another client, or raise its limit."
+        }
         s if s == StatusCode::BadTooManyMonitoredItems || s == StatusCode::BadTooManySubscriptions => {
             "The server does not allow this many variables. Record fewer, or raise its limit."
         }

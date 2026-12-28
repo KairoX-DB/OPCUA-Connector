@@ -39,7 +39,8 @@ pub fn check_pattern(pattern: &str) -> Result<(), String> {
     if !pattern.contains("{path}") && !pattern.contains("{name}") {
         return Err("The pattern needs {path} or {name}, or all variables would get one name.".into());
     }
-    let rest = ["{prefix}", "{connection}", "{path}", "{name}"].iter().fold(pattern.to_string(), |s, p| s.replace(p, "x"));
+    let rest =
+        ["{prefix}", "{connection}", "{path}", "{name}"].iter().fold(pattern.to_string(), |s, p| s.replace(p, "x"));
     if rest.split('.').any(|p| p.is_empty() || clean(p) != p) {
         return Err("Only {prefix}, {connection}, {path}, {name}, letters, digits, _ - and dots can be used.".into());
     }

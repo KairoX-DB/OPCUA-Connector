@@ -1,0 +1,362 @@
+/* What the connector's page adds to the KairoX theme (styles.css is a copy of KairoX's own). */
+.op-brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.op-brand small {
+  font: 500 11px 'Inter Variable', Inter, sans-serif;
+  letter-spacing: 0;
+  color: var(--kx-muted);
+  white-space: nowrap;
+}
+.op-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.op-dim {
+  color: var(--kx-muted);
+  flex: none;
+}
+.op-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+.op-scroll > * {
+  flex: none;
+}
+.op-scroll[role='tree'] {
+  gap: 0;
+}
+.op-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.op-problem {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  flex: none;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  border: 1px solid color-mix(in srgb, var(--kx-warn) 55%, transparent);
+  background: color-mix(in srgb, var(--kx-warn) 13%, transparent);
+  color: var(--kx-text);
+  overflow-wrap: anywhere;
+}
+.op-problem svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--kx-warn);
+}
+.op-warn {
+  font-size: 12.5px;
+  color: var(--kx-warn);
+  white-space: normal;
+}
+.op-bad {
+  color: var(--kx-warn);
+}
+.op-field {
+  min-width: 0;
+}
+.op-field label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.op-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.op-overview {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.op-server {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--kx-text);
+  text-decoration: none;
+}
+.op-server:hover {
+  background: var(--kx-hover);
+  color: var(--kx-text);
+  text-decoration: none;
+}
+.op-server.on {
+  border-color: #ff6b8b;
+}
+.op-facts,
+.op-cert dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.op-facts dt,
+.op-cert dt {
+  font-weight: 500;
+  color: var(--kx-muted);
+}
+.op-facts dd,
+.op-cert dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.op-cert {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.op-trust {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--kx-line);
+}
+.op-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.op-dialog {
+  width: min(600px, 100%);
+  max-height: min(860px, 100%);
+}
+.op-dialog.wide {
+  width: min(800px, 100%);
+}
+.op-dialog:focus {
+  outline: none;
+}
+.op-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--kx-line-soft);
+}
+.op-dialog-body > * {
+  flex: none;
+}
+.op-dialog-body p {
+  margin: 0;
+}
+.op-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.op-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  text-align: left;
+  color: var(--kx-text);
+  background: var(--kx-chip);
+  border: 1px solid var(--kx-line-soft);
+  border-radius: 12px;
+}
+.op-choice.row {
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.op-choice.row > * {
+  width: auto;
+  max-width: none;
+  padding: 0;
+  margin-top: 0;
+}
+.op-choice.row > .kx-badge {
+  padding: 1px 7px;
+}
+.op-choice.row > svg {
+  flex: none;
+}
+.op-choice:hover:not(:disabled) {
+  background: var(--kx-hover);
+}
+.op-choice.on {
+  border-color: #ff6b8b;
+  background: var(--kx-active);
+}
+.op-choice:disabled {
+  opacity: 0.5;
+}
+.op-pick {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+  gap: 16px;
+}
+.op-value {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.op-mini {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.op-mini.on {
+  color: var(--kx-s1);
+}
+.op-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.op-kind {
+  padding: 3px 10px;
+  font-size: 12.5px;
+  color: var(--kx-text);
+  background: var(--kx-chip);
+  border: 1px solid var(--kx-line-soft);
+  border-radius: 999px;
+}
+.op-kind small {
+  color: var(--kx-muted);
+}
+.op-kind.on {
+  background: var(--kx-active);
+  border-color: #ff6b8b;
+}
+.op-found {
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+.op-names {
+  max-height: 190px;
+  overflow: auto;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid var(--kx-line-soft);
+  border-radius: 12px;
+}
+.op-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-height: 34px;
+}
+.op-search {
+  position: relative;
+  width: 300px;
+}
+.op-search svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--kx-muted);
+}
+.op-search .form-control {
+  padding-left: 34px;
+}
+.op-table {
+  table-layout: fixed;
+  min-width: 900px;
+}
+.op-table th .kx-help-label {
+  display: flex;
+  white-space: normal;
+}
+.op-table th .kx-help {
+  flex: none;
+}
+.op-table td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  vertical-align: middle;
+}
+.op-dialog .op-table {
+  min-width: 0;
+}
+.op-off {
+  opacity: 0.55;
+}
+.op-live {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(180px, 2fr) minmax(0, 3fr);
+  gap: 16px;
+}
+.op-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.op-setup {
+  width: min(560px, 100%);
+}
+.op-choice:focus-visible,
+.op-server:focus-visible,
+.op-kind:focus-visible {
+  outline: 2px solid var(--kx-s1);
+  outline-offset: 2px;
+}
+@media (max-width: 1000px) {
+  .op-overview,
+  .op-pick,
+  .op-settings {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .op-pick > *,
+  .op-overview > * {
+    min-height: 380px;
+  }
+}
+@media (max-width: 600px) {
+  .op-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kx-main .btn,
+.op-dialog .btn {
+  gap: 7px;
+}
+.kx-main .form-check-input[type='checkbox'],
+.op-dialog .form-check-input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+}
+.kx-main .form-check-input[type='checkbox']:not(:checked),
+.op-dialog .form-check-input[type='checkbox']:not(:checked) {
+  border: 1.5px solid var(--kx-muted);
+}

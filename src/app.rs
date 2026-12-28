@@ -183,7 +183,9 @@ impl App {
         if let Some(k) = &c.kairox {
             let n = self.sender.waiting.load(Relaxed);
             if n > 0 && !self.sender.state.read().ok {
-                return Err(format!("{n} readings with the old prefix still wait for KairoX. Change the prefix once they are sent."));
+                return Err(format!(
+                    "{n} readings with the old prefix still wait for KairoX. Change the prefix once they are sent."
+                ));
             }
             self.test_kairox(k, prefix)
                 .await
@@ -215,7 +217,13 @@ impl App {
     // ----------------------------------------------------- connections
 
     pub fn connection(&self, id: &str) -> Res<Connection> {
-        self.cfg.read().connections.iter().find(|c| c.id == id).cloned().ok_or("This connection no longer exists.".into())
+        self.cfg
+            .read()
+            .connections
+            .iter()
+            .find(|c| c.id == id)
+            .cloned()
+            .ok_or("This connection no longer exists.".into())
     }
 
     pub fn link(&self, id: &str) -> Res<Arc<Link>> {
@@ -238,7 +246,8 @@ impl App {
                 new.id = random_id(8);
                 c.connections.push(new.clone());
             } else {
-                let old = c.connections.iter_mut().find(|o| o.id == new.id).ok_or("This connection no longer exists.")?;
+                let old =
+                    c.connections.iter_mut().find(|o| o.id == new.id).ok_or("This connection no longer exists.")?;
                 // The page never gets secrets back: empty means "as it was".
                 if let (Login::User { password: p, username }, Login::User { password: o, username: ou }) =
                     (&mut new.login, &old.login)
@@ -247,7 +256,8 @@ impl App {
                 {
                     *p = o.clone();
                 }
-                if let (Login::Certificate { cert_pem: c, key_pem: k }, l @ Login::Certificate { .. }) = (&new.login, &old.login)
+                if let (Login::Certificate { cert_pem: c, key_pem: k }, l @ Login::Certificate { .. }) =
+                    (&new.login, &old.login)
                     && c.is_empty()
                     && k.is_empty()
                 {
@@ -278,7 +288,9 @@ impl App {
     }
 
     fn edit_connection(&self, id: &str, f: impl FnOnce(&mut Connection) -> Res<()>) -> Res<()> {
-        self.change(|c| f(c.connections.iter_mut().find(|c| c.id == id).ok_or("This connection no longer exists.")?))?;
+        self.change(|c| {
+            f(c.connections.iter_mut().find(|c| c.id == id).ok_or("This connection no longer exists.")?)
+        })?;
         self.apply(id);
         Ok(())
     }
@@ -353,7 +365,8 @@ impl App {
         }
         for p in self.picked.read().values() {
             if let Some(v) = p.variables.iter().find(|v| !ids.contains(&v.group)) {
-                let old = self.cfg.read().groups.iter().find(|g| g.id == v.group).map_or(v.group.clone(), |g| g.name.clone());
+                let old =
+                    self.cfg.read().groups.iter().find(|g| g.id == v.group).map_or(v.group.clone(), |g| g.name.clone());
                 return Err(format!("Variables still use the group {old}. Move them to another group first."));
             }
         }
@@ -428,10 +441,12 @@ impl App {
         kinds.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
         kinds.truncate(40);
         let picked = self.picked.read();
-        let known: HashSet<&str> =
-            picked.get(&job.connection).map_or(Default::default(), |p| p.variables.iter().map(|v| v.node.as_str()).collect());
+        let known: HashSet<&str> = picked
+            .get(&job.connection)
+            .map_or(Default::default(), |p| p.variables.iter().map(|v| v.node.as_str()).collect());
         let matching: Vec<&Found> = scan.found.iter().filter(|f| ends_with(&f.path, endings)).collect();
-        let fresh: Vec<Found> = matching.iter().filter(|f| !known.contains(f.node.as_str())).map(|f| (*f).clone()).collect();
+        let fresh: Vec<Found> =
+            matching.iter().filter(|f| !known.contains(f.node.as_str())).map(|f| (*f).clone()).collect();
         let conn = self.connection(&job.connection)?;
         let mut taken = self.taken_names(&picked);
         let names: Vec<_> = fresh
@@ -449,7 +464,14 @@ impl App {
     }
 
     /// Record what a scan found, and optionally keep watching the folder.
-    pub fn add_scanned(&self, key: &str, endings: Vec<String>, group: &str, tags: Tags, watch: Option<bool>) -> Res<usize> {
+    pub fn add_scanned(
+        &self,
+        key: &str,
+        endings: Vec<String>,
+        group: &str,
+        tags: Tags,
+        watch: Option<bool>,
+    ) -> Res<usize> {
         let job = self.job(key)?;
         let found: Vec<Found> = match job.result.read().as_ref() {
             Some(Ok(s)) => s.found.iter().filter(|f| ends_with(&f.path, &endings)).cloned().collect(),
@@ -468,7 +490,11 @@ impl App {
                 tags,
             };
             self.change(|c| {
-                let conn = c.connections.iter_mut().find(|c| c.id == job.connection).ok_or("This connection no longer exists.")?;
+                let conn = c
+                    .connections
+                    .iter_mut()
+                    .find(|c| c.id == job.connection)
+                    .ok_or("This connection no longer exists.")?;
                 conn.folders.retain(|o| o.node != f.node);
                 conn.folders.push(f);
                 Ok(())
@@ -521,7 +547,8 @@ impl App {
                             continue;
                         }
                     };
-                    let fresh = self.fresh(&conn.id, found.into_iter().filter(|x| ends_with(&x.path, &f.endings)).collect());
+                    let fresh =
+                        self.fresh(&conn.id, found.into_iter().filter(|x| ends_with(&x.path, &f.endings)).collect());
                     if fresh.is_empty() {
                         continue;
                     }
@@ -630,7 +657,8 @@ impl App {
             let mut known: HashSet<String> = p.variables.iter().map(|v| v.node.clone()).collect();
             let before = p.variables.len();
             for f in found {
-                if f.node.parse::<opcua::types::NodeId>().is_err() || f.path.is_empty() || !known.insert(f.node.clone()) {
+                if f.node.parse::<opcua::types::NodeId>().is_err() || f.path.is_empty() || !known.insert(f.node.clone())
+                {
                     continue;
                 }
                 p.ignored.remove(&f.node);
@@ -646,7 +674,9 @@ impl App {
             }
             let total: usize = all.iter().filter(|(k, _)| *k != id).map(|(_, p)| p.variables.len()).sum();
             if total + p.variables.len() > MAX_VARIABLES {
-                return Err(format!("One connector records up to {MAX_VARIABLES} variables. Split them over two connectors."));
+                return Err(format!(
+                    "One connector records up to {MAX_VARIABLES} variables. Split them over two connectors."
+                ));
             }
             Ok(p.variables.len() - before)
         })
@@ -739,15 +769,26 @@ impl App {
         let picked = self.picked.read();
         let p = picked.get(id).ok_or("This connection no longer exists.")?;
         let groups = self.cfg.read().groups.clone();
-        let keys: Vec<String> =
-            p.variables.iter().flat_map(|v| v.tags.keys().cloned()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let keys: Vec<String> = p
+            .variables
+            .iter()
+            .flat_map(|v| v.tags.keys().cloned())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
         let mut w = csv::Writer::from_writer(Vec::new());
         let mut head: Vec<String> = ["node", "path", "metric", "group", "enabled"].map(String::from).into();
         head.extend(keys.iter().map(|k| format!("tag:{k}")));
         w.write_record(&head).map_err(|e| e.to_string())?;
         for v in &p.variables {
             let g = groups.iter().find(|g| g.id == v.group).map_or(v.group.as_str(), |g| g.name.as_str());
-            let mut row = vec![safe(&v.node), safe(&v.path.join("/")), safe(&v.metric), safe(g), if v.enabled { "yes" } else { "no" }.into()];
+            let mut row = vec![
+                safe(&v.node),
+                safe(&v.path.join("/")),
+                safe(&v.metric),
+                safe(g),
+                if v.enabled { "yes" } else { "no" }.into(),
+            ];
             row.extend(keys.iter().map(|k| safe(v.tags.get(k).map_or("", |t| t))));
             w.write_record(&row).map_err(|e| e.to_string())?;
         }
@@ -761,7 +802,8 @@ impl App {
             let c = self.cfg.read();
             (c.groups.clone(), c.prefix.clone())
         };
-        let mut r = csv::ReaderBuilder::new().flexible(true).from_reader(text.trim_start_matches('\u{feff}').as_bytes());
+        let mut r =
+            csv::ReaderBuilder::new().flexible(true).from_reader(text.trim_start_matches('\u{feff}').as_bytes());
         let head: Vec<String> = r.headers().map_err(|e| e.to_string())?.iter().map(|h| h.trim().to_string()).collect();
         let col = |n: &str| head.iter().position(|h| h.eq_ignore_ascii_case(n));
         let Some(node_col) = col("node") else {
@@ -773,7 +815,8 @@ impl App {
         let mut out = Import::default();
         let mut work = |all: &HashMap<String, Picked>, p: &mut Picked| -> Res<()> {
             let mut taken = self.taken_names(all);
-            let mut at: HashMap<String, usize> = p.variables.iter().enumerate().map(|(i, v)| (v.node.clone(), i)).collect();
+            let mut at: HashMap<String, usize> =
+                p.variables.iter().enumerate().map(|(i, v)| (v.node.clone(), i)).collect();
             for (n, row) in r.records().enumerate() {
                 let line = n + 2;
                 let mut bad = |e: String| {
@@ -1111,7 +1154,12 @@ mod tests {
         })
         .unwrap();
         let n = app
-            .add(&id, vec![found("ns=2;s=F PV", "Area1/F PV"), found("ns=2;s=F/PV", "Area1/F/PV")], "normal", Tags::new())
+            .add(
+                &id,
+                vec![found("ns=2;s=F PV", "Area1/F PV"), found("ns=2;s=F/PV", "Area1/F/PV")],
+                "normal",
+                Tags::new(),
+            )
             .unwrap();
         assert_eq!(n, 2);
         // The same variable again and a clash.
@@ -1172,7 +1220,11 @@ mod tests {
         assert!(app.save_groups(g.clone()).unwrap_err().contains("Normal"));
         app.edit_variables(&id, &Filter::default(), Edit { group: Some("slow".into()), ..Default::default() }).unwrap();
         app.save_groups(g).unwrap();
-        assert!(kairox_url("10.0.0.8:8080").is_ok() && kairox_url("ftp://x").is_err() && kairox_url("http://a:b@c").is_err());
+        assert!(
+            kairox_url("10.0.0.8:8080").is_ok()
+                && kairox_url("ftp://x").is_err()
+                && kairox_url("http://a:b@c").is_err()
+        );
         assert!(ends_with(&["FIC101.PV".into()], &["pv".into()]) && !ends_with(&["PV2".into()], &["PV".into()]));
     }
 }

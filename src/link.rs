@@ -181,14 +181,7 @@ impl Link {
                             }
                             _ => State::default(),
                         };
-                        Item {
-                            series: p.series.clone(),
-                            group: String::new(),
-                            speed_ms: 0,
-                            rule,
-                            state,
-                            error: None,
-                        }
+                        Item { series: p.series.clone(), group: String::new(), speed_ms: 0, rule, state, error: None }
                     }
                 };
                 if item.series != p.series {
@@ -566,8 +559,7 @@ impl Link {
         tx: &mpsc::UnboundedSender<Event>,
         subs: &mut Subscriptions,
     ) -> Result<(), String> {
-        let wanted: HashMap<NodeId, u64> =
-            self.items.lock().iter().map(|(n, i)| (n.clone(), i.speed_ms)).collect();
+        let wanted: HashMap<NodeId, u64> = self.items.lock().iter().map(|(n, i)| (n.clone(), i.speed_ms)).collect();
         // Out: no longer wanted, or at another speed.
         let mut gone: HashMap<u32, Vec<u32>> = HashMap::new();
         subs.active.retain(|n, a| {

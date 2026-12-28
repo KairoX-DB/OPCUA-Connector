@@ -1,7 +1,7 @@
 //! Sign-in to the connector's page: an admin, and a viewer who can only look.
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use parking_lot::Mutex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};

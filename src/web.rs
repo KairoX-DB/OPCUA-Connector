@@ -94,7 +94,10 @@ pub fn router(app: Arc<App>, secure: bool) -> Router {
         .route("/setup", post(setup))
         .route("/health", get(|| async { "ok" }));
     Router::new()
-        .nest("/api", open.merge(view).merge(change).fallback(|| async { Fail(StatusCode::NOT_FOUND, "No such page.".into()) }))
+        .nest(
+            "/api",
+            open.merge(view).merge(change).fallback(|| async { Fail(StatusCode::NOT_FOUND, "No such page.".into()) }),
+        )
         .fallback(page)
         .layer(DefaultBodyLimit::max(64 << 20))
         .layer(middleware::from_fn(headers))
@@ -105,7 +108,8 @@ async fn headers(req: Request, next: Next) -> Response {
     // Browsers send this header only from the page itself, so another site
     // can't make a signed-in browser change anything.
     let safe = req.method().is_safe() || req.headers().contains_key("x-kairox");
-    let mut r = if safe { next.run(req).await } else { Fail(StatusCode::FORBIDDEN, "Missing header.".into()).into_response() };
+    let mut r =
+        if safe { next.run(req).await } else { Fail(StatusCode::FORBIDDEN, "Missing header.".into()).into_response() };
     let h = r.headers_mut();
     let mut set = |k: &'static str, v: &'static str| h.insert(k, HeaderValue::from_static(v));
     set(
@@ -191,7 +195,11 @@ struct SignIn {
     password: String,
 }
 
-async fn sign_in(State(c): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Json(b): Json<SignIn>) -> Result<Response, Fail> {
+async fn sign_in(
+    State(c): S,
+    ConnectInfo(a): ConnectInfo<SocketAddr>,
+    Json(b): Json<SignIn>,
+) -> Result<Response, Fail> {
     let ip = a.ip();
     c.auth.allowed(ip).map_err(|e| Fail(StatusCode::TOO_MANY_REQUESTS, e))?;
     take_reset(&c);
@@ -200,9 +208,8 @@ async fn sign_in(State(c): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Json(b): 
         "viewer" => (Role::Viewer, cfg.viewer_hash),
         _ => (Role::Admin, cfg.admin_hash),
     };
-    let good = tokio::task::spawn_blocking(move || hash.is_some_and(|h| auth::verify(&b.password, &h)))
-        .await
-        .unwrap_or(false);
+    let good =
+        tokio::task::spawn_blocking(move || hash.is_some_and(|h| auth::verify(&b.password, &h))).await.unwrap_or(false);
     if !good {
         c.auth.failed(ip);
         tracing::warn!(%ip, "wrong password");
@@ -385,7 +392,10 @@ async fn save_groups(State(c): S, Json(b): Json<Vec<Group>>) -> Out {
     ok()
 }
 
-async fn own_certificate(State(c): S, Query(q): Query<std::collections::HashMap<String, String>>) -> Result<Response, Fail> {
+async fn own_certificate(
+    State(c): S,
+    Query(q): Query<std::collections::HashMap<String, String>>,
+) -> Result<Response, Fail> {
     if q.contains_key("info") {
         return Ok(Json(json!(c.app.identity.cert_info())).into_response());
     }
