@@ -1,0 +1,41 @@
+name: Release
+
+# Publishing a GitHub Release (tag vX.Y.Z) builds the offline install zips,
+# installs each one on its runner, and attaches them to the release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build again, for example v0.1.0
+        required: true
+permissions:
+  contents: write
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  bundle:
+    name: Install zip (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ env.TAG }}" }
+      - name: Version from the tag
+        run: |
+          v="${TAG#v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::the tag must look like v1.2.3"; exit 1; }
+          echo "V=$v" >> "$GITHUB_ENV"
+          sed -i "0,/^version = .*/s//version = \"$v\"/" Cargo.toml
+          sed -i "/^name = \"kairox-opcua\"$/{n;s/.*/version = \"$v\"/}" Cargo.lock
+      - run: docker build -t "kairox-opcua:$V" .
+      - run: scripts/bundle.sh "$V" ${{ matrix.arch }} "kairox-opcua:$V" dist
+      - run: sudo scripts/smoke-test.sh "dist/kairox-opcua-$V-linux-${{ matrix.arch }}.zip"
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber

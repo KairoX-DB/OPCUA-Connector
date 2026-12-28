@@ -1,0 +1,26 @@
+# The KairoX OPC UA connector. Written by install.sh; its settings are in .env
+# next to this file, everything else is set on the connector's own page.
+name: kairox-opcua
+
+services:
+  connector:
+    image: ${KAIROX_OPCUA_IMAGE:?KAIROX_OPCUA_IMAGE is not set}
+    container_name: kairox-opcua
+    restart: unless-stopped
+    # Host network: PLCs often sit on networks that only the server itself reaches.
+    network_mode: host
+    environment:
+      KAIROX_OPCUA_LISTEN: 0.0.0.0:${KAIROX_OPCUA_PORT:-8085}
+      KAIROX_OPCUA_BUFFER_GB: ${KAIROX_OPCUA_BUFFER_GB:-10}
+      # Your own certificate for the page: put both files in the data folder,
+      # and name them here as /data/<file>.
+      KAIROX_OPCUA_TLS_CERT: ${KAIROX_OPCUA_TLS_CERT:-}
+      KAIROX_OPCUA_TLS_KEY: ${KAIROX_OPCUA_TLS_KEY:-}
+    volumes:
+      - ${KAIROX_OPCUA_DATA:-/var/lib/kairox-opcua}:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }

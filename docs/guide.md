@@ -1,0 +1,289 @@
+# OPC UA connector guide
+
+The connector reads values from OPC UA servers (PLCs, DCS, gateways such as Kepware) and
+stores them in KairoX.
+
+```
+PLC / DCS  <--- OPC UA ---  connector  --- HTTP(S) --->  KairoX
+                               |
+                          its own page
+```
+
+It makes every connection itself. The only port it opens is the one of its page, 8085.
+
+- [Install](#install)
+- [Connect to KairoX](#connect-to-kairox)
+- [Add an OPC UA server](#add-an-opc-ua-server)
+- [Security and certificates](#security-and-certificates)
+- [Pick what to record](#pick-what-to-record)
+- [Metric names and tags](#metric-names-and-tags)
+- [Live view](#live-view)
+- [Speed groups](#speed-groups)
+- [Unchanged or missing](#unchanged-or-missing)
+- [Change many variables at once](#change-many-variables-at-once)
+- [Overview](#overview)
+- [Logins for the page](#logins-for-the-page)
+- [How big a server](#how-big-a-server)
+- [Several connectors](#several-connectors)
+- [Upgrade, back up, remove](#upgrade-back-up-remove)
+- [When something does not work](#when-something-does-not-work)
+
+## Install
+
+You need a Linux server with Docker that can reach both the PLC and KairoX. It can be the
+KairoX server, or one closer to the plant. Internet is not needed.
+
+```sh
+unzip kairox-opcua-*-linux-amd64.zip
+cd kairox-opcua-*-linux-amd64
+sudo ./install.sh
+```
+
+It asks for a data folder and a port, starts the connector and prints:
+
+```
+  Open        https://172.16.0.20:8085
+  Setup code  K7QD-M2XA
+```
+
+Open that address. The browser warns about the certificate, because the connector made its
+own; that is expected. Type the code and choose:
+
+| Field | Example | What it is |
+|---|---|---|
+| Admin password | | For this page only, not your KairoX password |
+| Name of this connector | `boiler-house` | Tells several connectors apart |
+| Metric prefix | `acme.kolkata` | Goes in front of every metric name |
+
+Decide the prefix now. You can change it later, but the history stays under the old one.
+
+## Connect to KairoX
+
+1. In KairoX, open **Security, API keys** and create a key that may **write** `acme.kolkata.*`
+   (your prefix, then `.*`). Copy it.
+2. On the connector, open **Settings**, type the KairoX address, for example
+   `http://172.16.0.10:8080`, paste the key and press **Test and save**.
+
+It sends one reading as a test, so a wrong address or key shows at once. If your KairoX works
+without logins, leave the key empty.
+
+If KairoX is away later, readings wait on the connector's disk, up to 10 GB, and are sent
+when it is back.
+
+## Add an OPC UA server
+
+![Security and certificate of a server](images/server.jpg)
+
+1. Open **Servers, Add server**.
+2. Type the address, such as `opc.tcp://192.168.1.20:4840`, and press **Continue**. If you
+   know only the computer, type its name or IP and press **Find servers**.
+3. Keep the security that is selected: it is the strongest the server offers.
+4. Compare the certificate's thumbprint with the one on the server and tick
+   **I trust this certificate**.
+5. Choose the login. Use a user that may only read.
+6. Give it a short name, such as `dcs1`. It becomes part of every metric name.
+
+## Security and certificates
+
+**The server's certificate.** The connector talks only to the certificate you trusted. If the
+server shows another one, for example after it was installed again, recording stops and the
+Servers page shows the new certificate for you to check.
+
+**The connector's certificate.** Many servers want to trust the connector too. If the page
+says *The server does not trust this connector yet*:
+
+- accept it on the server, where it usually waits in a folder or list called *Rejected*, or
+- press **This connector's certificate, Download** and add the file to the server's trusted
+  clients.
+
+**No protection.** *Not protected* sends everything readable over the network. Use it only for
+a first test.
+
+## Pick what to record
+
+![Picking variables](images/pick.jpg)
+
+Open **Pick variables**. Tick single variables, a folder, or everything on the server.
+
+**A DCS has far more than you want.** Every loop comes with alarm limits, tuning and
+descriptions. Fill in **Only these endings**, for example `PV, SP, OP`:
+
+| On the server | Recorded? |
+|---|---|
+| `Area1/FIC101/PV` | yes |
+| `Area1/FIC101/SP` | yes |
+| `Area1/FIC101/HighAlarmLimit` | no |
+
+Then choose the speed group and press **Record**. The names are shown before you do.
+
+**New variables later.** The connector looks into ticked folders every 10 minutes, and each
+time it connects. New variables wait under **Recorded** for your yes, or are recorded at once,
+as you chose.
+
+Numbers, true/false and text can be recorded. Lists and structures can't.
+
+## Metric names and tags
+
+Names are made from the folders on the server:
+
+```
+acme.kolkata . dcs1 . Area1.Unit2.FIC101.PV
+prefix         name   folders
+```
+
+Spaces and special characters become `_`. If two variables would get the same name, the second
+gets a short code at its end. A name never changes by itself, even if the server moves folders.
+
+Every reading has the tag `node_id`, the variable's id on the server. Add your own tags, such as
+`site=kolkata, area=boiler`:
+
+| Where | Applies to |
+|---|---|
+| Servers, Edit | everything from that server |
+| Pick variables, on a folder | everything in that folder, also variables added later |
+| Recorded, pencil | one variable |
+
+The closest one wins. **A new name or tag is used from then on.** Older readings keep theirs.
+
+The name pattern of a server can be changed under **Servers, Edit**. `{prefix}.{path}` leaves
+the server's short name out.
+
+## Live view
+
+![Live view](images/live.jpg)
+
+Shows current values straight from the server. Nothing is recorded by watching. Press
+**Watch** to add variables, or the pulse icon beside a variable on **Pick variables**. Up to 200
+at once.
+
+*Device time* is when the PLC measured the value; *server time* is when the OPC UA server passed it on.
+*Changes* shows how often the value moves, which helps to choose a speed group: a value that
+changes every 40 seconds does not need the 1 second group.
+
+Tick rows and choose a group to start recording them.
+
+## Speed groups
+
+| Group | Checked every | For example |
+|---|---|---|
+| Critical | 1 s | pressure, flow |
+| Normal | 10 s | temperature |
+| Slow | 1 min | tank level, running hours |
+
+Change them or add your own on **Speed groups**. *Ignore changes below* leaves out noise: with 0.1,
+a temperature that moves between 80.02 and 80.07 is not stored each time.
+
+Some servers can't read as fast as you ask. The Servers page then says how fast they really are.
+
+## Unchanged or missing
+
+With **On change**, a value is stored only when it changes. So that you can always tell a steady
+value from missing data, the connector follows the practice of plant historians:
+
+| What happens | What is stored |
+|---|---|
+| The value stays the same | The same value again every 10 minutes (adjustable) |
+| The value changes after a quiet time | The last unchanged moment, then the new value, so a chart shows a step and not a slope |
+| The PLC or the network fails | The last value again, marked **bad**, at the moment it was last known |
+| It works again | A new good value at once |
+| The connector itself was off | On restart, the bad mark at the time it was last running |
+
+So a longer silence than 10 minutes, or a bad mark, always means missing data.
+
+The connector also stores `acme.kolkata.connector.heartbeat` every minute, which shows when it was
+running.
+
+**Every check** stores the value at each check, changed or not. It takes much more space.
+
+## Change many variables at once
+
+![Recorded variables](images/recorded.jpg)
+
+On **Recorded**, search or filter, tick the box at the top, and press **All … that match** to go
+beyond the page. **Change** sets the group, tags or names of all of them.
+
+For anything bigger, use a file:
+
+1. **Export CSV** and open it in Excel.
+2. Change the `metric`, `group`, `enabled` or `tag:` columns. A new column `tag:area` adds the tag
+   `area`.
+3. **Import CSV**. It shows what will change before you press **Apply**.
+
+```csv
+node,metric,group,enabled,tag:area
+ns=2;s=FIC101.PV,acme.kolkata.dcs1.Area1.FIC101.PV,critical,true,boiler
+```
+
+Variables that are not in the file stay as they are.
+
+## Overview
+
+![Overview](images/overview.jpg)
+
+- **Readings per second** should follow the same line for received and stored.
+- **Waiting on disk** grows only while KairoX can't be reached.
+- **With a problem** lists the variables that give no value, each with the reason.
+
+## Logins for the page
+
+The admin can change everything. A **view-only** login, made under Settings, sees values and
+settings. Five wrong passwords lock that computer out for 15 minutes.
+
+Lost the admin password? On the connector's server:
+
+```sh
+sudo docker exec kairox-opcua kairox-opcua reset-password
+```
+
+**Your own certificate for the page:** put both files into the data folder, readable by user 10001, add
+these lines to `/opt/kairox-opcua/.env`, and run `sudo /opt/kairox-opcua/install.sh` from the unpacked
+zip again:
+
+```
+KAIROX_OPCUA_TLS_CERT=/data/page.crt
+KAIROX_OPCUA_TLS_KEY=/data/page.key
+```
+
+## How big a server
+
+Every variable changed every second and was stored every second, with random decimal numbers over
+an encrypted connection (Basic256Sha256, Sign and encrypt). Nothing was lost.
+
+| Variables | Stored per second | CPU (of one core) | Memory, highest | From the PLC | To KairoX | Disk writes |
+|---|---|---|---|---|---|---|
+| 1,000 | 1,000 | 1% | 70 MB | 0.03 MB/s | 0.02 MB/s | 0.1 MB/s |
+| 10,000 | 10,000 | 7% | 85 MB | 0.34 MB/s | 0.25 MB/s | 1.1 MB/s |
+| 50,000 | 50,000 | 38% | 320 MB | 1.9 MB/s | 1.3 MB/s | 5.4 MB/s |
+| 2 connectors with 25,000 each | 50,000 | 19% each | 160 MB each | 0.9 MB/s each | 0.65 MB/s each | 2.7 MB/s each |
+
+Measured for 40 seconds each on a 4-core cloud server that also ran the simulated PLC (opc-plc) and
+KairoX. 2 cores and 1 GB of memory are plenty for most plants. The PLC or DCS is usually the
+limit, not the connector: many allow only a few connections or a few thousand variables.
+
+## Several connectors
+
+Install one per plant area, close to its PLCs. Give each its own name. They can share a prefix if
+their servers have different short names. A connector keeps recording to its disk while the
+network to KairoX is down, which is a good reason to have one on each site.
+
+## Upgrade, back up, remove
+
+- **Upgrade:** unpack the new zip and run `sudo ./install.sh`. Settings, certificates and waiting
+  readings stay.
+- **Back up:** copy the data folder, `/var/lib/kairox-opcua` unless you chose another. It holds
+  passwords and keys, so keep the copy safe.
+- **Remove:** `sudo /opt/kairox-opcua/install.sh --uninstall`. The data folder stays.
+
+## When something does not work
+
+| You see | Do this |
+|---|---|
+| The server does not trust this connector yet | Accept the connector's certificate on the server, see [Security and certificates](#security-and-certificates) |
+| The server shows a different certificate | Ask whoever runs the server if it was changed, then trust the new one |
+| Nothing answers at the address | Check the port and the firewall between the two servers. The usual port is 4840, Kepware uses 49320 |
+| KairoX does not accept the API key | Make a new key in KairoX and paste it under Settings |
+| The API key may not write these metrics | The key must allow writing your prefix, such as `acme.kolkata.*` |
+| The server has no value for it yet | The variable exists, but the PLC never wrote it |
+| The clock of this server is ahead | Set the clock of the OPC UA server; readings are stored with its time |
+
+Messages of the connector: `sudo docker logs kairox-opcua`

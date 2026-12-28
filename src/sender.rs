@@ -365,6 +365,9 @@ pub async fn post(http: &reqwest::Client, k: &Kairox, batches: &[WriteBatch]) ->
         .unwrap_or_else(|| text.chars().take(200).collect());
     Err(match code {
         400 | 413 | 422 => PostError::Refused(why),
+        401 if k.key.is_empty() => {
+            PostError::Retry("KairoX asks for an API key. Paste one that may write your metrics.".into())
+        }
         401 => PostError::Retry("KairoX does not accept the API key. It may have been deleted or expired.".into()),
         403 => PostError::Retry(format!("The API key may not write these metrics: {why}")),
         300..=399 => PostError::Retry("This address sends visitors elsewhere. Use the KairoX address itself.".into()),

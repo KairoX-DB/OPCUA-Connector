@@ -66,8 +66,10 @@ async fn main() -> anyhow::Result<()> {
             return Ok(());
         }
     }
+    // The connector tells what went wrong itself; the library reports even a
+    // normal disconnect as an error.
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "info,opcua_client=error,opcua_core=error,opcua_crypto=error".into());
+        .unwrap_or_else(|_| "info,opcua_client=off,opcua_core=off,opcua_crypto=off".into());
     let color = std::io::IsTerminal::is_terminal(&std::io::stdout());
     tracing_subscriber::fmt().with_ansi(color).with_env_filter(filter).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
