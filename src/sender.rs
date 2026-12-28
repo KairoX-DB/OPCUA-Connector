@@ -347,7 +347,8 @@ pub async fn post(http: &reqwest::Client, k: &Kairox, batches: &[WriteBatch]) ->
     gz.write_all(body(batches).as_bytes()).expect("memory");
     let mut req = http
         .post(format!("{}/api/v1/datapoints", k.url.trim_end_matches('/')))
-        .header("content-type", "application/gzip")
+        .header("content-type", "application/json")
+        .header("content-encoding", "gzip")
         .body(gz.finish().expect("memory"));
     if !k.key.is_empty() {
         req = req.bearer_auth(&k.key);

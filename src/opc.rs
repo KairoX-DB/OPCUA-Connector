@@ -7,12 +7,13 @@ use opcua::crypto::{
     CertificateStore, CertificateValidationContext, PrivateKey, SecurityPolicy, X509, X509Data,
 };
 use opcua::types::{
-    AttributeId, BrowseDescription, BrowseDirection, ByteString, DataValue, EndpointDescription, Error,
-    MessageSecurityMode, NodeClass, NodeId, QualifiedName, ReadValueId, ReferenceDescription, StatusCode,
-    TimestampsToReturn, UserTokenType, Variant,
+    AttributeId, BrowseDescription, BrowseDirection, ByteString, ByteStringBody, Context, ContextOwned, DataValue,
+    DynEncodable, EncodingResult, EndpointDescription, Error, GeneratedTypeLoader, MessageSecurityMode, NamespaceMap, NodeClass, NodeId, QualifiedName, ReadValueId, ReferenceDescription, StatusCode,
+    TimestampsToReturn, TypeLoader, TypeLoaderCollection, UserTokenType, Variant,
 };
 use serde::Serialize;
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -435,13 +436,51 @@ pub async fn open(
         .connect_to_endpoint_directly(ep)
         .and_then(|b| b.build(client.certificate_store().clone()))
         .map_err(|e| explain(e.status()))?;
+    let context = session.context();
+    let mut context = context.write();
+    let mut loaders = TypeLoaderCollection::new_empty();
+    loaders.add_type_loader(OnlyNotifications);
+    let options = context.options().clone();
+    *context = ContextOwned::new(NamespaceMap::new(), loaders, options);
+    drop(context);
     Ok((session, event_loop.enter()))
+}
+
+/// Reads the messages about changed values and leaves every other structure
+/// unread. One structure the library can't read would otherwise end the
+/// connection for all variables.
+struct OnlyNotifications;
+
+impl TypeLoader for OnlyNotifications {
+    fn load_from_binary(
+        &self,
+        id: &NodeId,
+        stream: &mut dyn Read,
+        ctx: &Context<'_>,
+        length: Option<usize>,
+    ) -> Option<EncodingResult<Box<dyn DynEncodable>>> {
+        // DataChangeNotification, StatusChangeNotification, EventNotificationList.
+        if [811u32, 820, 916].iter().any(|i| *id == NodeId::new(0, *i)) {
+            return GeneratedTypeLoader.load_from_binary(id, stream, ctx, length);
+        }
+        let limit = ctx.options().max_message_size;
+        let n = length.filter(|n| limit == 0 || *n <= limit)?;
+        let mut raw = Vec::new();
+        Some(match stream.take(n as u64).read_to_end(&mut raw) {
+            Ok(got) if got == n => Ok(Box::new(ByteStringBody::new(raw.into(), id.clone())) as _),
+            Ok(_) => Err(Error::decoding("a structure is cut off")),
+            Err(e) => Err(e.into()),
+        })
+    }
 }
 
 /// What a status code means for the person reading it.
 pub fn explain(s: StatusCode) -> String {
     let t = match s {
-        s if s == StatusCode::BadUserAccessDenied || s == StatusCode::BadIdentityTokenRejected => {
+        s if s == StatusCode::BadUserAccessDenied => {
+            "The server does not allow this for the login. Check the user name and password, and its rights on the server."
+        }
+        s if s == StatusCode::BadIdentityTokenRejected => {
             "The server refused the login. Check the user name and password."
         }
         s if s == StatusCode::BadIdentityTokenInvalid => "The server does not accept this kind of login.",
@@ -465,9 +504,7 @@ pub fn explain(s: StatusCode) -> String {
         s if s == StatusCode::BadNodeIdUnknown || s == StatusCode::BadNodeIdInvalid => {
             "This variable is no longer on the server."
         }
-        s if s == StatusCode::BadNotReadable || s == StatusCode::BadUserAccessDenied => {
-            "The login may not read this variable."
-        }
+        s if s == StatusCode::BadNotReadable => "This variable can't be read, only written.",
         s if s == StatusCode::BadAttributeIdInvalid => "This is a folder, it has no value.",
         s if s == StatusCode::BadWaitingForInitialData => "The server has no value for it yet.",
         s if s == StatusCode::BadSensorFailure => "The sensor has failed.",
@@ -759,6 +796,7 @@ pub async fn scan(s: &Session, limits: &Limits, node: &str, path: &[String], p: 
     }
     // The type decides what can be recorded; folders have none.
     let mut out = Scan { truncated, ..Default::default() };
+    let mut typed: Vec<(Found, NodeId)> = Vec::new();
     for chunk in found.chunks((limits.read / 2).max(1)) {
         let ask: Vec<ReadValueId> = chunk
             .iter()
@@ -771,20 +809,67 @@ pub async fn scan(s: &Session, limits: &Limits, node: &str, path: &[String], p: 
         for ((n, path), v) in chunk.iter().zip(vals.chunks(2)) {
             let Some(Variant::NodeId(ty)) = &v[0].value else { continue };
             let list = matches!(v.get(1).and_then(|r| r.value.as_ref()), Some(Variant::Int32(r)) if *r >= 0);
-            if list || never_recorded(ty) {
+            if list {
                 out.unsupported += 1;
             } else {
-                out.found.push(Found { node: n.to_string(), path: path.clone() });
+                typed.push((Found { node: n.to_string(), path: path.clone() }, (**ty).clone()));
             }
+        }
+    }
+    let types: HashSet<NodeId> = typed.iter().map(|t| t.1.clone()).collect();
+    let never = never_recorded(s, limits, types).await?;
+    for (f, ty) in typed {
+        if never.contains(&ty) {
+            out.unsupported += 1;
+        } else {
+            out.found.push(f);
         }
     }
     Ok(out)
 }
 
-/// Data types known to hold no single value: byte strings, XML, node ids,
-/// status codes, structures, images and so on.
-fn never_recorded(ty: &NodeId) -> bool {
-    [15u32, 16, 17, 18, 19, 22, 23, 25, 30].iter().any(|i| *ty == NodeId::new(0, *i))
+/// Those of `types` that hold no single value: byte strings, XML, node ids,
+/// status codes, structures, images and every type made from them.
+async fn never_recorded(s: &Session, limits: &Limits, types: HashSet<NodeId>) -> Result<HashSet<NodeId>, String> {
+    let bad = |t: &NodeId| [15u32, 16, 17, 18, 19, 22, 23, 25, 30].iter().any(|i| *t == NodeId::new(0, *i));
+    let mut out = HashSet::new();
+    // (type asked about, the ancestor reached so far)
+    let mut open: Vec<(NodeId, NodeId)> = types.into_iter().map(|t| (t.clone(), t)).collect();
+    for _ in 0..20 {
+        open.retain(|(t, at)| {
+            if bad(at) {
+                out.insert(t.clone());
+            }
+            // The other basic types, up to Enumeration, are fine.
+            !bad(at) && !(at.namespace == 0 && at.as_u32().is_some_and(|i| i <= 29))
+        });
+        if open.is_empty() {
+            break;
+        }
+        let mut next = Vec::new();
+        for chunk in open.chunks(limits.browse) {
+            let ask: Vec<BrowseDescription> = chunk
+                .iter()
+                .map(|(_, at)| BrowseDescription {
+                    node_id: at.clone(),
+                    browse_direction: BrowseDirection::Inverse,
+                    // HasSubtype.
+                    reference_type_id: NodeId::new(0, 45u32),
+                    include_subtypes: false,
+                    node_class_mask: 0,
+                    result_mask: 0,
+                })
+                .collect();
+            let res = s.browse(&ask, 0, None).await.map_err(|e| explain(e.status()))?;
+            for ((t, _), r) in chunk.iter().zip(res) {
+                if let Some(up) = r.references.unwrap_or_default().first() {
+                    next.push((t.clone(), up.node_id.node_id.clone()));
+                }
+            }
+        }
+        open = next;
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

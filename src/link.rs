@@ -27,6 +27,8 @@ use tokio::time::Instant;
 const ITEMS_PER_SUBSCRIPTION: usize = 5000;
 /// How often "still running" is written to disk.
 const ALIVE_EVERY: Duration = Duration::from_secs(2);
+/// No answer for this long means the connection is lost.
+const SILENT: Duration = Duration::from_secs(15);
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
 
 pub struct PlanItem {
@@ -433,10 +435,14 @@ impl Link {
         let mut alive = tokio::time::interval(ALIVE_EVERY);
         let mut snapshot = tokio::time::interval_at(Instant::now() + Duration::from_secs(5), SNAPSHOT_EVERY);
         retry.reset();
+        let mut answered = Instant::now();
         loop {
             tokio::select! {
                 e = events.recv() => match e {
-                    Some(Event::Alive) => self.alive.store(self.server_now(), Relaxed),
+                    Some(Event::Alive) => {
+                        answered = Instant::now();
+                        self.alive.store(self.server_now(), Relaxed);
+                    }
                     Some(Event::Up) => {}
                     Some(Event::Down(e)) => return End::Lost(e),
                     None => return End::Lost("The connection was closed.".into()),
@@ -457,6 +463,11 @@ impl Link {
                     let now = self.server_now();
                     self.tick(last_tick, now);
                     last_tick = now;
+                    // It is asked every 5 s. Without this a server that hangs
+                    // with its connection open would look alive for longer.
+                    if events.is_empty() && answered.elapsed() > SILENT {
+                        return End::Lost("The server stopped answering.".into());
+                    }
                 }
                 _ = clock.tick() => self.read_clock(session).await,
                 _ = retry.tick() => {
@@ -498,7 +509,7 @@ impl Link {
         let mut out = Vec::new();
         // Unchanged values are only as sure as the server's last answer.
         let second = before / 1000 != now / 1000;
-        let answering = now - alive < 15_000;
+        let answering = now - alive < SILENT.as_millis() as i64;
         for i in self.items.lock().values_mut() {
             match i.rule.mode {
                 Mode::OnChange if second => feed(i, |s, r, o| s.tick(r, alive, o), &mut out),

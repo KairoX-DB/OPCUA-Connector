@@ -68,7 +68,8 @@ async fn main() -> anyhow::Result<()> {
     }
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "info,opcua_client=error,opcua_core=error,opcua_crypto=error".into());
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    let color = std::io::IsTerminal::is_terminal(&std::io::stdout());
+    tracing_subscriber::fmt().with_ansi(color).with_env_filter(filter).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let store = config::Store::open(&data)?;

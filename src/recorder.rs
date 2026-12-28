@@ -122,7 +122,8 @@ impl State {
             Some(s) if s.ts > last.ts && s.ts < ts => Some(s),
             _ => {
                 let t = ts - rule.speed_ms;
-                (t > last.ts).then(|| Point { ts: t, server_ts: None, ..last.clone() })
+                // Not for a value that changes at every check.
+                (t - last.ts >= rule.speed_ms).then(|| Point { ts: t, server_ts: None, ..last.clone() })
             }
         };
         if let Some(b) = before {
