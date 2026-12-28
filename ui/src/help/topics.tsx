@@ -123,6 +123,12 @@ const entries = {
     example: <p>0.1 on a temperature in °C ignores the noise between 80.02 and 80.07.</p>,
     doc: 'speed-groups',
   },
+  kairoxFind: {
+    title: 'Find and connect',
+    body: <p>KairoX servers on this network are listed by themselves. Press Connect, then accept this connector in KairoX under Security, API keys. It gets a key that may only write metrics under your prefix.</p>,
+    example: <p>Both pages show the same code, such as <code>K7M-2QX</code>. On another network, type the address: <code>172.16.0.10:8080</code></p>,
+    doc: 'connect-to-kairox',
+  },
   kairox: {
     title: 'KairoX server',
     body: <p>Where the readings go. In KairoX, open Security, API keys and create a key that may write metrics starting with your prefix, then paste it here. Saving sends one test reading.</p>,

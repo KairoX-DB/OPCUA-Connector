@@ -3,7 +3,7 @@
 use crate::app::{self, App, Edit, Filter};
 use crate::auth::{self, Auth, Role};
 use crate::config::{Config, Connection, Group, Kairox, Login, Tags};
-use crate::opc;
+use crate::{finder, opc};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
@@ -72,6 +72,8 @@ pub fn router(app: Arc<App>, secure: bool) -> Router {
         .route("/settings", put(save_settings))
         .route("/passwords", put(save_password))
         .route("/kairox", put(save_kairox))
+        .route("/kairox/find", get(find_kairox))
+        .route("/kairox/ask", get(asked).post(ask).delete(stop_asking))
         .route("/groups", put(save_groups))
         .route("/find", post(find))
         .route("/discover", post(discover))
@@ -384,6 +386,31 @@ async fn save_password(State(c): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Jso
 
 async fn save_kairox(State(c): S, Json(b): Json<Kairox>) -> Out {
     c.app.set_kairox(b).await?;
+    ok()
+}
+
+async fn find_kairox() -> Json<Vec<finder::Found>> {
+    Json(finder::search().await)
+}
+
+#[derive(Deserialize)]
+struct Ask {
+    url: String,
+    /// Certificate the person decided to trust.
+    ca_pem: Option<String>,
+}
+
+async fn ask(State(c): S, Json(b): Json<Ask>) -> Result<Json<finder::Asked>, Fail> {
+    let k = Kairox { url: app::kairox_url(&b.url)?, key: String::new(), ca_pem: b.ca_pem };
+    Ok(Json(finder::ask(&c.app, k).await?))
+}
+
+async fn asked(State(c): S) -> Json<Option<finder::Asked>> {
+    Json(c.app.asking.state())
+}
+
+async fn stop_asking(State(c): S) -> Out {
+    c.app.asking.stop();
     ok()
 }
 

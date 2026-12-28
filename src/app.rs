@@ -58,6 +58,7 @@ pub struct App {
     /// One change at a time, so two pages can't undo each other's.
     editing: Mutex<()>,
     pub started_ms: i64,
+    pub asking: crate::finder::Asking,
 }
 
 fn tags_file(id: &str) -> String {
@@ -91,6 +92,7 @@ impl App {
             jobs: Default::default(),
             editing: Default::default(),
             started_ms: now_ms(),
+            asking: Default::default(),
         });
         let ids: Vec<String> = app.cfg.read().connections.iter().map(|c| c.id.clone()).collect();
         for id in ids {
@@ -1079,7 +1081,7 @@ fn check_metric(m: &str, prefix: &str) -> Res<()> {
     Ok(())
 }
 
-fn kairox_url(u: &str) -> Res<String> {
+pub fn kairox_url(u: &str) -> Res<String> {
     let u = u.trim().trim_end_matches('/');
     let u = if u.contains("://") { u.to_string() } else { format!("http://{u}") };
     let ok = reqwest::Url::parse(&u).ok().filter(|p| matches!(p.scheme(), "http" | "https") && p.host().is_some());

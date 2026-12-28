@@ -3,6 +3,7 @@
 mod app;
 mod auth;
 mod config;
+mod finder;
 mod link;
 mod naming;
 mod opc;

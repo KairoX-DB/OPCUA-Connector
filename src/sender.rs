@@ -377,7 +377,7 @@ pub async fn post(http: &reqwest::Client, k: &Kairox, batches: &[WriteBatch]) ->
 }
 
 /// A connection error in plain words.
-fn explain(e: &reqwest::Error) -> String {
+pub fn explain(e: &reqwest::Error) -> String {
     let mut full = e.to_string();
     let mut src = std::error::Error::source(e);
     while let Some(s) = src {

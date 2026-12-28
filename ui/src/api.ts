@@ -125,6 +125,19 @@ export interface Settings {
   viewer: boolean
   kairox: { url: string; has_key: boolean; ca_pem: string | null } | null
 }
+/** A KairoX server that answered the search. */
+export interface FoundKairox {
+  url: string
+  name: string
+  cluster: string | null
+  version: string
+}
+/** How a request for access to KairoX stands. */
+export type Asked =
+  | { state: 'waiting'; url: string; code: string; expires_ms: number; web_ui: boolean }
+  | { state: 'certificate'; url: string; fingerprint: string; pem: string }
+  | { state: 'connected'; url: string }
+  | { state: 'failed'; url: string; problem: string }
 export interface Endpoint {
   policy: string
   mode: string
@@ -220,6 +233,10 @@ export const api = {
   saveSettings: (name: string, prefix: string) => call('PUT', '/settings', { name, prefix }),
   savePassword: (role: Role, current: string, next: string) => call('PUT', '/passwords', { role, current, new: next }),
   saveKairox: (b: { url: string; key: string; ca_pem: string | null }) => call('PUT', '/kairox', b),
+  findKairox: () => call<FoundKairox[]>('GET', '/kairox/find'),
+  askKairox: (url: string, ca_pem: string | null) => call<Asked>('POST', '/kairox/ask', { url, ca_pem }),
+  askedKairox: () => call<Asked | null>('GET', '/kairox/ask'),
+  stopAsking: () => call('DELETE', '/kairox/ask'),
   saveGroups: (g: Group[]) => call('PUT', '/groups', g),
   ownCertificate: () => call<Cert | null>('GET', '/own-certificate?info'),
   find: (url: string) => call<{ name: string; url: string }[]>('POST', '/find', { url }),

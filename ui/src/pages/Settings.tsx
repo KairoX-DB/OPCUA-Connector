@@ -1,6 +1,6 @@
 import { IconCheck } from '@tabler/icons-react'
-import { useMutation } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Role, type Settings as S } from '../api.ts'
 import { Help } from '../components/Help.tsx'
 import { Field, PageHeader, Problem } from '../components/ui.tsx'
@@ -66,11 +66,144 @@ function Part({ title, help, save, action, ready = true, admin = true, children,
 }
 
 function Kairox({ s, admin }: { s: S; admin: boolean }) {
+  const [byKey, setByKey] = useState(!!s.kairox?.has_key)
+  const tabs = admin && (
+    <div className="kx-seg" role="group" aria-label="How to connect">
+      <button type="button" className={byKey ? '' : 'on'} aria-pressed={!byKey} onClick={() => setByKey(false)}>
+        Find and connect
+      </button>
+      <button type="button" className={byKey ? 'on' : ''} aria-pressed={byKey} onClick={() => setByKey(true)}>
+        Paste an API key
+      </button>
+    </div>
+  )
+  return byKey || !admin ? <KairoxKey s={s} admin={admin} tabs={tabs} /> : <KairoxFind s={s} tabs={tabs} />
+}
+
+/** Find KairoX on the network and ask it for access. */
+function KairoxFind({ s, tabs }: { s: S; tabs: ReactNode }) {
+  const refresh = useRefresh()
+  const client = useQueryClient()
+  const [url, setUrl] = useState('')
+  const found = useQuery({ queryKey: ['find-kairox'], queryFn: api.findKairox, staleTime: Infinity, refetchOnWindowFocus: false })
+  const asked = useQuery({
+    queryKey: ['asked-kairox'],
+    queryFn: api.askedKairox,
+    refetchInterval: (q) => (q.state.data?.state === 'waiting' ? 2000 : false),
+  })
+  const ask = useMutation({
+    mutationFn: (a: { url: string; pem?: string }) => api.askKairox(a.url, a.pem ?? null),
+    onSuccess: (a) => client.setQueryData(['asked-kairox'], a),
+  })
+  const stop = useMutation({ mutationFn: api.stopAsking, onSuccess: () => client.setQueryData(['asked-kairox'], null) })
+  const a = asked.data
+  const connected = a?.state === 'connected'
+  useEffect(() => {
+    if (connected) refresh()
+  }, [connected, refresh])
+  const connect = (u: string) => ask.mutate({ url: u })
+  return (
+    <section className="kx-panel kx-glass" aria-labelledby="kx-find-title">
+      <div className="kx-help-label mb-0">
+        <h2 id="kx-find-title" className="kx-panel-title">
+          KairoX server
+        </h2>
+        <Help topic="kairoxFind" />
+      </div>
+      {tabs}
+      {s.kairox && (
+        <span className="op-state">
+          <IconCheck size={16} color="var(--kx-ok)" /> Connected to <span className="op-mono">{s.kairox.url}</span>
+        </span>
+      )}
+      {a?.state === 'waiting' && (
+        <div className="op-trust" role="status">
+          <div>
+            Now accept this connector in KairoX, under <strong>Security, API keys</strong>. Check that it shows the same code:
+          </div>
+          <div className="op-code">{a.code}</div>
+          <div className="d-flex gap-2">
+            {a.web_ui && (
+              <a className="btn btn-primary" href={`${a.url}/security/keys`} target="_blank" rel="noreferrer">
+                Open KairoX
+              </a>
+            )}
+            <button type="button" className="btn btn-outline-secondary" onClick={() => stop.mutate()}>
+              Cancel
+            </button>
+          </div>
+          <div className="kx-sub">Waiting for {a.url} until {new Date(a.expires_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. You can leave this page.</div>
+        </div>
+      )}
+      {a?.state === 'certificate' && (
+        <div className="op-trust">
+          <div>
+            {a.url} uses its own certificate. Compare the fingerprint with the one in KairoX, under <strong>Settings, HTTPS</strong>:
+          </div>
+          <div className="op-mono text-break">{a.fingerprint}</div>
+          <div className="d-flex gap-2">
+            <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate({ url: a.url, pem: a.pem })}>
+              Trust and connect
+            </button>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => stop.mutate()}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      <Problem error={ask.error}>{!ask.error && a?.state === 'failed' ? a.problem : undefined}</Problem>
+      {a?.state !== 'waiting' && a?.state !== 'certificate' && (
+        <>
+          <div className="op-list" aria-busy={found.isFetching}>
+            {found.data?.map((k) => (
+              <div key={k.url} className="op-kairox">
+                <div className="me-auto">
+                  <strong>{k.name}</strong>
+                  <div className="kx-sub">
+                    {k.url} · KairoX {k.version}
+                    {k.cluster && ` · cluster ${k.cluster}`}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-primary" aria-label={`Connect to ${k.name}`} disabled={ask.isPending} onClick={() => connect(k.url)}>
+                  Connect
+                </button>
+              </div>
+            ))}
+            {found.isFetching && <div className="kx-sub">Looking for KairoX on the network…</div>}
+            {!found.isFetching && !found.data?.length && <div className="kx-sub">No KairoX found on this network. If it is on another network, type its address.</div>}
+          </div>
+          <Problem error={found.error} />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              connect(url.trim())
+            }}
+          >
+            <Field label="Or type the address" id="kx-ask">
+              <div className="d-flex gap-2">
+                <input id="kx-ask" className="form-control" placeholder="172.16.0.10:8080" value={url} onChange={(e) => setUrl(e.target.value)} />
+                <button type="submit" className="btn btn-outline-secondary" disabled={!url.trim() || ask.isPending}>
+                  {ask.isPending ? 'Asking…' : 'Connect'}
+                </button>
+              </div>
+            </Field>
+          </form>
+          <button type="button" className="btn btn-link p-0 align-self-start" disabled={found.isFetching} onClick={() => void found.refetch()}>
+            Search again
+          </button>
+        </>
+      )}
+    </section>
+  )
+}
+
+function KairoxKey({ s, admin, tabs }: { s: S; admin: boolean; tabs: ReactNode }) {
   const [url, setUrl] = useState(s.kairox?.url ?? '')
   const [key, setKey] = useState('')
   const [ca, setCa] = useState(s.kairox?.ca_pem ?? '')
   return (
     <Part title="KairoX server" help="kairox" action="Test and save" admin={admin} ready={!!url.trim()} save={() => api.saveKairox({ url: url.trim(), key: key.trim(), ca_pem: ca.trim() || null }).then(() => setKey(''))}>
+      {tabs}
       <Field label="Address" id="kx-url">
         <input id="kx-url" className="form-control" placeholder="https://172.16.0.10:8080" value={url} onChange={(e) => setUrl(e.target.value)} />
       </Field>

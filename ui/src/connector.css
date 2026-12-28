@@ -252,6 +252,20 @@
   background: var(--kx-active);
   border-color: #ff6b8b;
 }
+.op-kairox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--kx-line-soft);
+  border-radius: 14px;
+}
+.op-code {
+  font-family: var(--kx-mono, ui-monospace, monospace);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
 .op-found {
   padding: 10px 12px;
   font-size: 13.5px;

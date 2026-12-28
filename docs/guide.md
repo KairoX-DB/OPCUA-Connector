@@ -59,13 +59,24 @@ Decide the prefix now. You can change it later, but the history stays under the 
 
 ## Connect to KairoX
 
-1. In KairoX, open **Security, API keys** and create a key that may **write** `acme.kolkata.*`
-   (your prefix, then `.*`). Copy it.
-2. On the connector, open **Settings**, type the KairoX address, for example
-   `http://172.16.0.10:8080`, paste the key and press **Test and save**.
+Open **Settings**. The connector lists the KairoX servers it finds on the network.
 
-It sends one reading as a test, so a wrong address or key shows at once. If your KairoX works
-without logins, leave the key empty.
+1. Press **Connect** next to yours. The connector shows a code, such as `K7M-2QX`.
+2. Press **Open KairoX** and sign in as an administrator. Under **Security, API keys** the
+   connector is waiting with the same code.
+3. Press **Accept**. The connector gets an API key that may only write `acme.kolkata.*`
+   (your prefix, then `.*`) and starts sending.
+
+If your KairoX works without logins, it is connected as soon as you press **Connect**.
+
+**KairoX is not in the list?** The search stays inside one network and uses UDP port 8093.
+From another network, type the address, for example `172.16.0.10:8080`.
+
+**An older KairoX, or requests are turned off?** Choose **Paste an API key**. In KairoX, under
+**Security, API keys**, create a key that may **write** `acme.kolkata.*`, copy it, paste it
+with the address and press **Test and save**.
+
+The connector sends one reading as a test, so a wrong address or key shows at once.
 
 If KairoX is away later, readings wait on the connector's disk, up to 10 GB, and are sent
 when it is back.
