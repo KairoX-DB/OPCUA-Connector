@@ -1,5 +1,7 @@
 //! Everything the web page can do, without the web.
 
+mod backup;
+
 use crate::config::{self, Config, Connection, Folder, Group, Kairox, Login, Store, Tags, Variable};
 use crate::link::{Link, PlanItem};
 use crate::opc::{self, Found, Identity, Progress, Scan};
@@ -178,23 +180,27 @@ impl App {
         Ok(())
     }
 
+    /// Whether KairoX takes metrics under a new prefix.
+    async fn prefix_ready(&self, prefix: &str) -> Res<()> {
+        let Some(k) = self.cfg().kairox else { return Ok(()) };
+        let n = self.sender.waiting.load(Relaxed);
+        if n > 0 && !self.sender.state.read().ok {
+            return Err(format!(
+                "{n} readings with the old prefix still wait for KairoX. Change the prefix once they are sent."
+            ));
+        }
+        self.test_kairox(&k, prefix)
+            .await
+            .map_err(|e| format!("The API key can't write under {prefix} yet, so nothing was changed. {e}"))
+    }
+
     pub async fn set_prefix(&self, prefix: &str) -> Res<()> {
         naming::check_prefix(prefix)?;
         let c = self.cfg();
         if c.prefix == prefix {
             return Ok(());
         }
-        if let Some(k) = &c.kairox {
-            let n = self.sender.waiting.load(Relaxed);
-            if n > 0 && !self.sender.state.read().ok {
-                return Err(format!(
-                    "{n} readings with the old prefix still wait for KairoX. Change the prefix once they are sent."
-                ));
-            }
-            self.test_kairox(k, prefix)
-                .await
-                .map_err(|e| format!("The API key can't write under {prefix} yet, so nothing was changed. {e}"))?;
-        }
+        self.prefix_ready(prefix).await?;
         let _one = self.editing.lock();
         let (old, new) = (format!("{}.", c.prefix), format!("{prefix}."));
         let mut all = self.picked.read().clone();
@@ -235,13 +241,7 @@ impl App {
     }
 
     pub fn save_connection(&self, mut new: Connection) -> Res<String> {
-        new.name = new.name.trim().to_string();
-        if new.name.is_empty() || new.name.len() > 100 {
-            return Err("Give the connection a short name, for example dcs1.".into());
-        }
-        new.url = opc::full_url(&new.url)?;
-        naming::check_pattern(&new.pattern)?;
-        check_tags(&new.tags)?;
+        check_connection(&mut new)?;
         let id = self.change(|c| {
             if c.connections.iter().any(|o| o.id != new.id && naming::clean(&o.name) == naming::clean(&new.name)) {
                 return Err("Another connection has this name.".into());
@@ -346,27 +346,8 @@ impl App {
     }
 
     pub fn save_groups(&self, groups: Vec<Group>) -> Res<()> {
-        let mut ids = HashSet::new();
-        for g in &groups {
-            if g.name.trim().is_empty() || !ids.insert(&g.id) || g.id.is_empty() {
-                return Err("Every group needs its own name.".into());
-            }
-            if !(100..=86_400_000).contains(&g.speed_ms) {
-                return Err(format!("{}: the speed must be between 0.1 seconds and 1 day.", g.name));
-            }
-            if !(g.deadband.is_finite() && g.deadband >= 0.0) {
-                return Err(format!("{}: the deadband can't be negative.", g.name));
-            }
-            if !(10..=86_400).contains(&g.repeat_s) || g.repeat_s * 1000 < g.speed_ms {
-                return Err(format!(
-                    "{}: an unchanged value must be stored again after 10 seconds to 1 day, and not faster than it is checked.",
-                    g.name
-                ));
-            }
-        }
-        if groups.is_empty() {
-            return Err("Keep at least one group.".into());
-        }
+        check_groups(&groups)?;
+        let ids: HashSet<&String> = groups.iter().map(|g| &g.id).collect();
         for p in self.picked.read().values() {
             if let Some(v) = p.variables.iter().find(|v| !ids.contains(&v.group)) {
                 let old =
@@ -1077,6 +1058,41 @@ fn ending(path: &[String]) -> &str {
 
 fn ends_with(path: &[String], endings: &[String]) -> bool {
     endings.is_empty() || endings.iter().any(|e| e.trim().eq_ignore_ascii_case(ending(path)))
+}
+
+fn check_connection(c: &mut Connection) -> Res<()> {
+    c.name = c.name.trim().to_string();
+    if c.name.is_empty() || c.name.len() > 100 {
+        return Err("Give the connection a short name, for example dcs1.".into());
+    }
+    c.url = opc::full_url(&c.url)?;
+    naming::check_pattern(&c.pattern)?;
+    check_tags(&c.tags)
+}
+
+fn check_groups(groups: &[Group]) -> Res<()> {
+    let mut ids = HashSet::new();
+    for g in groups {
+        if g.name.trim().is_empty() || !ids.insert(&g.id) || g.id.is_empty() {
+            return Err("Every group needs its own name.".into());
+        }
+        if !(100..=86_400_000).contains(&g.speed_ms) {
+            return Err(format!("{}: the speed must be between 0.1 seconds and 1 day.", g.name));
+        }
+        if !(g.deadband.is_finite() && g.deadband >= 0.0) {
+            return Err(format!("{}: the deadband can't be negative.", g.name));
+        }
+        if !(10..=86_400).contains(&g.repeat_s) || g.repeat_s * 1000 < g.speed_ms {
+            return Err(format!(
+                "{}: an unchanged value must be stored again after 10 seconds to 1 day, and not faster than it is checked.",
+                g.name
+            ));
+        }
+    }
+    if groups.is_empty() {
+        return Err("Keep at least one group.".into());
+    }
+    Ok(())
 }
 
 fn check_tags(t: &Tags) -> Res<()> {

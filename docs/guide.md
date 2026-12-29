@@ -25,6 +25,7 @@ It makes every connection itself. The only port it opens is the one of its page,
 - [Logins for the page](#logins-for-the-page)
 - [How big a server](#how-big-a-server)
 - [Several connectors](#several-connectors)
+- [Export and import settings](#export-and-import-settings)
 - [Upgrade, back up, remove](#upgrade-back-up-remove)
 - [When something does not work](#when-something-does-not-work)
 
@@ -294,11 +295,43 @@ Install one per plant area, close to its PLCs. Give each its own name. They can 
 their servers have different short names. A connector keeps recording to its disk while the
 network to KairoX is down, which is a good reason to have one on each site.
 
+## Export and import settings
+
+Under **Settings, Backup**, **Export settings** downloads one file. Use it to keep a copy, or to
+move everything to another connector.
+
+| In the file | Not in the file |
+|---|---|
+| Name and metric prefix | The logins of this page |
+| Speed groups | The KairoX API key |
+| OPC UA servers, their tags and folders | Passwords and private keys for OPC UA servers |
+| Recorded variables with metric name, tags and group | The connector's own certificate |
+
+**To import**, choose the file. The page first shows what will change, for example
+`dcs1: 1,204 variables, 12 new, 3 removed`. Nothing is saved until you press **Replace the
+settings**. The file replaces what is here: servers and variables that are not in it are no
+longer recorded. Readings already in KairoX stay.
+
+**Example: move to a new computer**
+
+1. On the old connector, export the settings, then stop it, so the same variables are not
+   recorded twice.
+2. Install the new connector and import the file.
+3. Connect it to KairoX.
+4. Type the password of each OPC UA server again under **Servers, Edit**, and start it. Servers
+   that need a password are paused until then.
+5. Accept the new connector's certificate on each OPC UA server.
+
+Imported the wrong file? **Download the settings from before the last import** gives the old ones
+back as a file.
+
+To change only some variables, use the CSV file on **Recorded** instead.
+
 ## Upgrade, back up, remove
 
 - **Upgrade:** unpack the new zip and run `sudo ./install.sh`. Settings, certificates and waiting
   readings stay.
-- **Back up:** copy the data folder, `/var/lib/kairox-opcua` unless you chose another. It holds
+- **Back up everything, with passwords:** copy the data folder, `/var/lib/kairox-opcua` unless you chose another. It holds
   passwords and keys, so keep the copy safe.
 - **Remove:** `sudo /opt/kairox-opcua/install.sh --uninstall`. The data folder stays.
 

@@ -91,6 +91,8 @@ pub fn router(app: Arc<App>, secure: bool) -> Router {
         .route("/connections/{id}/folders/remove", post(remove_folder))
         .route("/connections/{id}/pending", post(answer_pending))
         .route("/connections/{id}/import", post(import))
+        .route("/backup", get(export_settings).post(import_settings))
+        .route("/backup/before", get(settings_before))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), admin));
     let open = Router::new()
         .route("/session", get(session).post(sign_in).delete(sign_out))
@@ -337,7 +339,9 @@ fn public(cfg: &Config) -> J {
 }
 
 async fn settings(State(c): S) -> Json<J> {
-    Json(public(&c.app.cfg()))
+    let mut s = public(&c.app.cfg());
+    s["was_imported"] = json!(c.app.was_imported());
+    Json(s)
 }
 
 #[derive(Deserialize)]
@@ -643,6 +647,33 @@ async fn export(State(c): S, Path(id): Path<String>) -> Result<Response, Fail> {
         c.app.export_csv(&id)?,
     )
         .into_response())
+}
+
+async fn export_settings(State(c): S) -> Response {
+    download(&c.app.backup())
+}
+
+/// The settings that the last import replaced.
+async fn settings_before(State(c): S) -> Result<Response, Fail> {
+    Ok(download(&c.app.before_import()?))
+}
+
+fn download(b: &impl serde::Serialize) -> Response {
+    let head = [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::CONTENT_DISPOSITION, "attachment; filename=\"kairox-opcua-settings.json\""),
+    ];
+    (head, serde_json::to_vec_pretty(b).unwrap_or_default()).into_response()
+}
+
+#[derive(Deserialize)]
+struct Restore {
+    file: String,
+    apply: bool,
+}
+
+async fn import_settings(State(c): S, Json(b): Json<Restore>) -> Out {
+    Ok(Json(json!(c.app.restore(&b.file, b.apply).await?)))
 }
 
 #[derive(Deserialize)]
