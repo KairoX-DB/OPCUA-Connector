@@ -227,7 +227,7 @@ impl Sender {
                     }
                     pending = None;
                     wait = Duration::from_secs(1);
-                    *self.state.write() = SendState { ok: true, problem: None, last_ok_ms: Some(now_ms()) };
+                    self.set_reached();
                 }
                 Err(e) => {
                     tracing::warn!("KairoX did not take the readings: {e}");
@@ -238,6 +238,10 @@ impl Sender {
                 }
             }
         }
+    }
+
+    pub fn set_reached(&self) {
+        *self.state.write() = SendState { ok: true, problem: None, last_ok_ms: Some(now_ms()) };
     }
 
     fn set_problem(&self, e: String) {
@@ -386,7 +390,9 @@ pub fn explain(e: &reqwest::Error) -> String {
     }
     let low = full.to_lowercase();
     if low.contains("certificate") {
-        format!("The KairoX certificate is not trusted. Paste it under KairoX certificate. ({full})")
+        format!(
+            "The KairoX certificate is not trusted. Use Find and connect under Settings to check and trust it, or paste it there. ({full})"
+        )
     } else if e.is_timeout() {
         "KairoX did not answer in time.".into()
     } else if low.contains("dns") || low.contains("lookup") {

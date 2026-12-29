@@ -173,6 +173,8 @@ impl App {
             Ok(())
         })?;
         self.sender.set_target(Some(k));
+        // The test above just stored a reading there.
+        self.sender.set_reached();
         Ok(())
     }
 

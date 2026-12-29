@@ -1,8 +1,10 @@
 import { IconArrowRight, IconKey, IconLock, IconTag, IconWorld } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { api, type Role } from '../api.ts'
 import Logo from '../components/Logo.tsx'
+import { Steps } from '../components/ui.tsx'
 import { useRefresh } from '../hooks.ts'
 
 function Screen({ children }: { children: ReactNode }) {
@@ -104,53 +106,80 @@ export function SignInScreen({ viewer }: { viewer: boolean }) {
   )
 }
 
+/** The first two steps of the setup. The other two are on the Setup page, signed in. */
 export function SetupScreen() {
   const refresh = useRefresh()
+  const navigate = useNavigate()
+  const [step, setStep] = useState(0)
+  const [wrong, setWrong] = useState('')
   const [f, setF] = useState({ code: '', password: '', again: '', name: '', prefix: '' })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const go = useMutation({
-    mutationFn: async () => {
-      if (f.password !== f.again) throw new Error('The two passwords are not the same.')
-      await api.setup({ code: f.code, password: f.password, name: f.name, prefix: f.prefix || 'opcua' })
+    mutationFn: () => api.setup({ code: f.code, password: f.password, name: f.name, prefix: f.prefix || 'opcua' }),
+    onSuccess: () => {
+      void navigate('/setup')
+      refresh()
     },
-    onSuccess: refresh,
+    onError: (e) => {
+      setWrong(e.message)
+      // The code and the password are on the first step.
+      if (/code|password/i.test(e.message)) setStep(0)
+    },
   })
+  const next = () => {
+    setWrong('')
+    if (step === 1) return go.mutate()
+    if (f.password.length < 12) return setWrong('The password needs 12 characters or more.')
+    if (f.password !== f.again) return setWrong('The two passwords are not the same.')
+    setStep(1)
+  }
   return (
     <Screen>
       <form
         className="kx-auth-card op-setup"
         onSubmit={(e) => {
           e.preventDefault()
-          go.mutate()
+          next()
         }}
       >
+        <Steps at={step} />
         <div className="d-flex flex-column gap-1">
           <h2 className="m-0 kx-display" style={head}>
-            First setup
+            {step === 0 ? 'Choose a password' : 'Name this connector'}
           </h2>
-          <p className="m-0 text-secondary">The install script printed the setup code.</p>
+          <p className="m-0 text-secondary">{step === 0 ? 'The install script printed the setup code.' : 'The prefix goes in front of every metric name, so each plant has its own.'}</p>
         </div>
-        <Input id="code" label="Setup code" icon={<IconKey size={18} />} placeholder="ABCD-EFGH" autoComplete="off" autoFocus value={f.code} onChange={set('code')} />
-        <div className="op-two">
-          <Input id="new" label="Admin password" icon={<IconLock size={18} />} type="password" autoComplete="new-password" placeholder="12 characters or more" value={f.password} onChange={set('password')} />
-          <Input id="again" label="Same password again" icon={<IconLock size={18} />} type="password" autoComplete="new-password" value={f.again} onChange={set('again')} />
-        </div>
-        <div className="op-two">
-          <Input id="name" label="Name of this connector" icon={<IconWorld size={18} />} placeholder="boiler-house" value={f.name} onChange={set('name')} />
-          <Input id="prefix" label="Metric prefix" icon={<IconTag size={18} />} placeholder="opcua" required={false} value={f.prefix} onChange={set('prefix')} />
-        </div>
-        <p className="m-0 text-secondary" style={{ fontSize: 12.5 }}>
-          The prefix goes in front of every metric name, so each plant has its own: <code>{f.prefix || 'opcua'}.dcs1.Area1.FIC101.PV</code>
-        </p>
-        {go.error && (
+        {step === 0 ? (
+          <>
+            <Input id="code" label="Setup code" icon={<IconKey size={18} />} placeholder="ABCD-EFGH" autoComplete="off" autoFocus value={f.code} onChange={set('code')} />
+            <Input id="new" label="Admin password" icon={<IconLock size={18} />} type="password" autoComplete="new-password" placeholder="12 characters or more" value={f.password} onChange={set('password')} />
+            <Input id="again" label="Same password again" icon={<IconLock size={18} />} type="password" autoComplete="new-password" value={f.again} onChange={set('again')} />
+          </>
+        ) : (
+          <>
+            <Input id="name" label="Name of this connector" icon={<IconWorld size={18} />} placeholder="boiler-house" autoFocus value={f.name} onChange={set('name')} />
+            <Input id="prefix" label="Metric prefix" icon={<IconTag size={18} />} placeholder="opcua" required={false} value={f.prefix} onChange={set('prefix')} />
+            <p className="m-0 text-secondary" style={{ fontSize: 12.5 }}>
+              A metric will look like this: <code>{f.prefix || 'opcua'}.dcs1.Area1.FIC101.PV</code>
+            </p>
+          </>
+        )}
+        {wrong && (
           <div className="kx-auth-error" role="alert">
-            {go.error.message}
+            {wrong}
           </div>
         )}
-        <button type="submit" className="kx-primary kx-auth-submit" disabled={go.isPending}>
-          {go.isPending ? 'Setting up…' : 'Start'}
-          <IconArrowRight size={18} stroke={2.4} />
-        </button>
+        <div className="d-flex gap-2">
+          {step === 1 && (
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(0)}>
+              Back
+            </button>
+          )}
+          <button type="submit" className="kx-primary kx-auth-submit flex-fill" disabled={go.isPending}>
+            {go.isPending ? 'Saving…' : 'Next'}
+            <IconArrowRight size={18} stroke={2.4} />
+          </button>
+        </div>
       </form>
     </Screen>
   )

@@ -22,6 +22,7 @@ import Overview from './pages/Overview.tsx'
 import Pick from './pages/Pick.tsx'
 import Recorded from './pages/Recorded.tsx'
 import Servers from './pages/Servers.tsx'
+import Setup from './pages/Setup.tsx'
 import Settings from './pages/Settings.tsx'
 import { useTheme } from './theme.ts'
 
@@ -104,6 +105,7 @@ function Shell({ admin, name, theme, toggle }: { admin: boolean; name: string; t
           <Route index element={<Overview />} />
           <Route path="servers" element={<Servers />} />
           {admin && <Route path="pick" element={<Pick />} />}
+          {admin && <Route path="setup" element={<Setup />} />}
           <Route path="recorded" element={<Recorded />} />
           <Route path="live" element={<LiveView />} />
           <Route path="groups" element={<Groups />} />

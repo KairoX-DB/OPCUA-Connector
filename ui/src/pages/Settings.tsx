@@ -4,23 +4,44 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Role, type Settings as S } from '../api.ts'
 import { Help } from '../components/Help.tsx'
 import { Field, PageHeader, Problem } from '../components/ui.tsx'
+import { useSearchParams } from 'react-router'
 import type { HelpTopic } from '../help/topics.tsx'
 import { useIsAdmin, useRefresh, useSettings } from '../hooks.ts'
 
+const TABS = [
+  { id: 'kairox', label: 'KairoX server' },
+  { id: 'names', label: 'Names' },
+  { id: 'logins', label: 'Logins', admin: true },
+]
+
 export default function Settings() {
+  const [params, setParams] = useSearchParams()
   const { data, error } = useSettings()
   const admin = useIsAdmin()
+  const tabs = TABS.filter((t) => admin || !t.admin)
+  const tab = tabs.find((t) => t.id === params.get('tab'))?.id ?? 'kairox'
   return (
     <>
       <PageHeader title="Settings" sub={admin ? undefined : 'Your login can look but not change anything.'} />
+      <nav className="kx-seg big align-self-start" aria-label="Settings">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" className={t.id === tab ? 'on' : ''} aria-current={t.id === tab ? 'page' : undefined} onClick={() => setParams({ tab: t.id })}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
       <Problem error={error} />
       {data && (
         <div className="kx-page-scroll">
-          <div className="op-settings">
-            <Kairox s={data} admin={admin} />
-            <Names s={data} admin={admin} />
-            {admin && <Password role="admin" />}
-            {admin && <Password role="viewer" exists={data.viewer} />}
+          <div className={tab === 'logins' ? 'op-settings' : 'op-single'}>
+            {tab === 'kairox' && <Kairox s={data} admin={admin} />}
+            {tab === 'names' && <Names s={data} admin={admin} />}
+            {tab === 'logins' && (
+              <>
+                <Password role="admin" />
+                <Password role="viewer" exists={data.viewer} />
+              </>
+            )}
           </div>
         </div>
       )}
@@ -65,7 +86,8 @@ function Part({ title, help, save, action, ready = true, admin = true, children,
   )
 }
 
-function Kairox({ s, admin }: { s: S; admin: boolean }) {
+/** Where the readings go: found on the network, or an address with a pasted key. */
+export function Kairox({ s, admin }: { s: S; admin: boolean }) {
   const [byKey, setByKey] = useState(!!s.kairox?.has_key)
   const tabs = admin && (
     <div className="kx-seg" role="group" aria-label="How to connect">
@@ -164,9 +186,15 @@ function KairoxFind({ s, tabs }: { s: S; tabs: ReactNode }) {
                     {k.cluster && ` · cluster ${k.cluster}`}
                   </div>
                 </div>
-                <button type="button" className="btn btn-primary" aria-label={`Connect to ${k.name}`} disabled={ask.isPending} onClick={() => connect(k.url)}>
-                  Connect
-                </button>
+                {k.url === s.kairox?.url ? (
+                  <span className="op-state">
+                    <IconCheck size={16} color="var(--kx-ok)" /> Connected
+                  </span>
+                ) : (
+                  <button type="button" className="btn btn-primary" aria-label={`Connect to ${k.name}`} disabled={ask.isPending} onClick={() => connect(k.url)}>
+                    Connect
+                  </button>
+                )}
               </div>
             ))}
             {found.isFetching && <div className="kx-sub">Looking for KairoX on the network…</div>}
@@ -201,18 +229,27 @@ function KairoxKey({ s, admin, tabs }: { s: S; admin: boolean; tabs: ReactNode }
   const [url, setUrl] = useState(s.kairox?.url ?? '')
   const [key, setKey] = useState('')
   const [ca, setCa] = useState(s.kairox?.ca_pem ?? '')
+  const [showCa, setShowCa] = useState(!!s.kairox?.ca_pem)
   return (
     <Part title="KairoX server" help="kairox" action="Test and save" admin={admin} ready={!!url.trim()} save={() => api.saveKairox({ url: url.trim(), key: key.trim(), ca_pem: ca.trim() || null }).then(() => setKey(''))}>
       {tabs}
       <Field label="Address" id="kx-url">
         <input id="kx-url" className="form-control" placeholder="https://172.16.0.10:8080" value={url} onChange={(e) => setUrl(e.target.value)} />
       </Field>
-      <Field label="API key" id="kx-key" hint={`The key must be allowed to write ${s.prefix}.*`}>
+      <Field label="API key" id="kx-key" hint={`Leave it empty if KairoX works without logins. Otherwise the key must be allowed to write ${s.prefix}.*`}>
         <input id="kx-key" type="password" autoComplete="off" className="form-control" placeholder={s.kairox?.has_key ? 'saved, leave empty to keep it' : 'paste the key'} value={key} onChange={(e) => setKey(e.target.value)} />
       </Field>
-      <Field label="Certificate of KairoX (PEM)" id="kx-ca" hint="Only if KairoX uses its own HTTPS certificate that no public authority signed.">
-        <textarea id="kx-ca" className="form-control op-mono" rows={3} placeholder="-----BEGIN CERTIFICATE-----" value={ca} onChange={(e) => setCa(e.target.value)} />
-      </Field>
+      {showCa ? (
+        <Field label="Certificate of KairoX (PEM, optional)" id="kx-ca" hint="Only if KairoX uses HTTPS with its own certificate. Find and connect can fetch it for you.">
+          <textarea id="kx-ca" className="form-control op-mono" rows={3} placeholder="-----BEGIN CERTIFICATE-----" value={ca} onChange={(e) => setCa(e.target.value)} />
+        </Field>
+      ) : (
+        url.trim().toLowerCase().startsWith('https:') && (
+          <button type="button" className="btn btn-link p-0 align-self-start" onClick={() => setShowCa(true)}>
+            KairoX uses its own certificate
+          </button>
+        )
+      )}
     </Part>
   )
 }
