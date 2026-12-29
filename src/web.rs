@@ -65,6 +65,7 @@ pub fn router(app: Arc<App>, secure: bool) -> Router {
         .route("/connections/{id}/read", post(read))
         .route("/connections/{id}/variables", get(variables))
         .route("/connections/{id}/recorded", get(recorded))
+        .route("/connections/{id}/all-recorded", get(all_recorded))
         .route("/connections/{id}/pending", get(pending))
         .route("/connections/{id}/export.csv", get(export))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), viewer));
@@ -566,6 +567,8 @@ async fn record(State(c): S, Path(id): Path<String>, Json(b): Json<Record>) -> O
 
 #[derive(Deserialize)]
 struct Page {
+    /// Only this variable.
+    node: Option<String>,
     #[serde(default)]
     search: String,
     #[serde(default)]
@@ -578,12 +581,17 @@ struct Page {
 }
 
 async fn variables(State(c): S, Path(id): Path<String>, Query(q): Query<Page>) -> Out {
-    let f = Filter { nodes: None, search: q.search, group: q.group, problems: q.problems };
+    let f = Filter { nodes: q.node.map(|n| [n].into()), search: q.search, group: q.group, problems: q.problems };
     Ok(Json(c.app.variables(&id, &f, q.offset, q.limit.unwrap_or(100).min(1000))?))
 }
 
 async fn recorded(State(c): S, Path(id): Path<String>) -> Json<J> {
-    Json(json!(c.app.recorded_nodes(&id)))
+    Json(c.app.recorded(&id))
+}
+
+async fn all_recorded(State(c): S, Path(id): Path<String>, Query(q): Query<Node>) -> Out {
+    let all = c.app.all_recorded(&id, q.node.as_deref().ok_or("Which folder?".to_string())?).await?;
+    Ok(Json(json!({ "all": all })))
 }
 
 #[derive(Deserialize)]

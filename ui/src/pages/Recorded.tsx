@@ -297,7 +297,7 @@ function Change({ conn, groups, n, target, onClose, onDone }: { conn: Connection
   )
 }
 
-function One({ conn, row, groups, onClose }: { conn: Connection; row: Row; groups: Group[]; onClose: () => void }) {
+export function One({ conn, row, groups, onClose }: { conn: Connection; row: Row; groups: Group[]; onClose: () => void }) {
   const edit = useEdit(conn, onClose)
   const [metric, setMetric] = useState(row.metric)
   const [group, setGroup] = useState(row.group)
@@ -350,7 +350,7 @@ function One({ conn, row, groups, onClose }: { conn: Connection; row: Row; group
   )
 }
 
-function Remove({ conn, n, target, onClose, onDone }: { conn: Connection; n: number; target: Filter; onClose: () => void; onDone: () => void }) {
+export function Remove({ conn, n, target, onClose, onDone }: { conn: Connection; n: number; target: Filter; onClose: () => void; onDone: () => void }) {
   const refresh = useRefresh()
   const go = useMutation({
     mutationFn: () => api.remove(conn.id, target),

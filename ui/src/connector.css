@@ -333,6 +333,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.kx-brand:hover {
+  text-decoration: none;
+}
 .op-single {
   max-width: 760px;
 }
@@ -398,7 +401,7 @@
   height: 17px;
   border-radius: 5px;
 }
-.kx-main .form-check-input[type='checkbox']:not(:checked),
+.kx-main .form-check-input[type='checkbox']:not(:checked, :indeterminate),
 .op-dialog .form-check-input[type='checkbox']:not(:checked) {
   border: 1.5px solid var(--kx-muted);
 }

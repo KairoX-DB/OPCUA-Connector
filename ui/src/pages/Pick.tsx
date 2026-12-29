@@ -1,12 +1,13 @@
-import { IconActivityHeartbeat, IconCheck, IconChevronDown, IconChevronRight, IconCircleFilled, IconFolder } from '@tabler/icons-react'
+import { IconActivityHeartbeat, IconCheck, IconChevronDown, IconChevronRight, IconCircleFilled, IconFolder, IconX } from '@tabler/icons-react'
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, type Child, type Connection, type Group, type Live, type ScanState } from '../api.ts'
+import { api, PATH_SEP, type Child, type Connection, type Group, type Live, type RecordedNodes, type ScanState } from '../api.ts'
 import Select from '../components/Select.tsx'
-import { Empty, Field, PageHeader, Problem, ServerSelect, WithServer } from '../components/ui.tsx'
-import { count, parseTags, show, speed } from '../format.ts'
+import { Empty, Field, PageHeader, Problem, QualityBadge, ServerSelect, WithServer } from '../components/ui.tsx'
+import { clock, count, parseTags, show, speed } from '../format.ts'
 import { MAX_WATCHED, useRefresh, useSettled, useStatus, useWatched } from '../hooks.ts'
+import { One, Remove } from './Recorded.tsx'
 
 interface Ticked {
   node: string
@@ -17,6 +18,11 @@ interface Ticked {
   problem?: string
 }
 type Picks = Map<string, Ticked>
+/** What is recorded, for the ticks in the tree. */
+interface Known {
+  nodes: Set<string>
+  folders: RecordedNodes['folders']
+}
 /** The Objects folder: everything on the server. */
 const ROOT = 'i=85'
 
@@ -40,10 +46,12 @@ function Picker({ conn, groups }: { conn: Connection; groups: Group[] }) {
   const status = useStatus()
   const st = status.data?.connections.find((c) => c.id === conn.id)?.status
   const recorded = useQuery({ queryKey: ['recorded', conn.id], queryFn: () => api.recorded(conn.id) })
-  const known = useMemo(() => new Set(recorded.data), [recorded.data])
+  const known = useMemo<Known>(() => ({ nodes: new Set(recorded.data?.nodes), folders: recorded.data?.folders ?? {} }), [recorded.data])
+  const [chosen, setChosen] = useState<string | null>(null)
   const up = st?.state === 'connected'
 
   const toggle = async (t: Ticked) => {
+    setChosen(null)
     if (picks.has(t.node)) {
       setPicks((p) => {
         const n = new Map(p)
@@ -79,10 +87,11 @@ function Picker({ conn, groups }: { conn: Connection; groups: Group[] }) {
     <div className="op-pick">
       <section className="kx-panel kx-glass">
         <div className="op-scroll" role="tree" aria-label="Variables on the server">
-          {up && <Branch conn={conn} node={ROOT} name={`Everything on ${conn.name}`} path={[]} depth={0} first picks={picks} known={known} toggle={toggle} covered={false} />}
+          {up && <Branch conn={conn} node={ROOT} name={`Everything on ${conn.name}`} path={[]} depth={0} first picks={picks} known={known} toggle={toggle} covered={false} chosen={chosen} choose={setChosen} />}
         </div>
       </section>
-      <Basket conn={conn} groups={groups} picks={picks} clear={() => setPicks(new Map())} />
+      {chosen && <Details key={chosen} conn={conn} node={chosen} groups={groups} ticked={picks.size} onClose={() => setChosen(null)} />}
+      <Basket hidden={!!chosen} conn={conn} groups={groups} picks={picks} clear={() => setPicks(new Map())} />
     </div>
   )
 }
@@ -95,18 +104,33 @@ interface BranchProps {
   depth: number
   first?: boolean
   picks: Picks
-  known: Set<string>
+  known: Known
   toggle: (t: Ticked) => void
   /** A folder above is ticked. */
   covered: boolean
+  /** The recorded variable whose details are shown. */
+  chosen: string | null
+  choose: (node: string) => void
 }
 
-const Tick = ({ on, disabled, label, onChange }: { on: boolean; disabled: boolean; label: string; onChange: () => void }) => (
-  <input type="checkbox" className="form-check-input m-0" checked={on} disabled={disabled} aria-label={label} onChange={onChange} />
+/** `part`: a dash, for a folder that is recorded in part. */
+const Tick = ({ on, part = false, disabled, label, title, onChange }: { on: boolean; part?: boolean; disabled: boolean; label: string; title?: string; onChange: () => void }) => (
+  <input
+    type="checkbox"
+    className="form-check-input m-0"
+    ref={(e) => {
+      if (e) e.indeterminate = part && !on
+    }}
+    checked={on}
+    disabled={disabled}
+    aria-label={label}
+    title={title}
+    onChange={onChange}
+  />
 )
 
 function Branch(p: BranchProps) {
-  const { conn, node, name, path, depth, picks, known, toggle } = p
+  const { conn, node, name, path, depth, picks, known, toggle, chosen, choose } = p
   const [open, setOpen] = useState(!!p.first)
   const [shown, setShown] = useState(200)
   const kids = useQuery({
@@ -124,6 +148,14 @@ function Branch(p: BranchProps) {
   })
   const values = useMemo(() => new Map(live.data?.map((l) => [l.node, l])), [live.data])
   const on = picks.has(node)
+  const inside = known.folders[path.join(PATH_SEP)] ?? 0
+  const all = useQuery({
+    queryKey: ['all-recorded', conn.id, node],
+    queryFn: () => api.allRecorded(conn.id, node),
+    enabled: inside > 0,
+    staleTime: 300_000,
+  })
+  const full = inside > 0 && all.data?.all === true
   const pad = { paddingLeft: 6 + depth * 18 }
   return (
     <>
@@ -131,11 +163,18 @@ function Branch(p: BranchProps) {
         <button type="button" className="kx-tree-toggle" onClick={() => setOpen(!open)} aria-label={open ? `Close ${name}` : `Open ${name}`}>
           {open ? <IconChevronDown size={15} /> : <IconChevronRight size={15} />}
         </button>
-        <Tick on={on || p.covered} disabled={p.covered} label={`Tick ${name}`} onChange={() => toggle({ node, path, variable: false })} />
+        <Tick
+          on={on || p.covered || full}
+          part={inside > 0}
+          disabled={p.covered}
+          label={`Tick ${name}`}
+          title={full ? 'Everything here is recorded. Click to look for new variables later.' : inside > 0 ? 'Recorded in part. Click to record the rest.' : undefined}
+          onChange={() => toggle({ node, path, variable: false })} />
         <IconFolder size={16} className="op-dim" aria-hidden="true" />
         <button type="button" className="kx-tree-name" onClick={() => setOpen(!open)}>
           {name}
         </button>
+        {inside > 0 && <span className="kx-badge">{count(inside)} recorded</span>}
       </div>
       {open && kids.isLoading && (
         <div className="kx-sub" style={{ paddingLeft: 48 + depth * 18 }}>
@@ -153,9 +192,9 @@ function Branch(p: BranchProps) {
           ?.slice(0, shown)
           .map((k) =>
             k.variable ? (
-              <Leaf key={k.node} kid={k} live={values.get(k.node)} path={[...path, k.name]} depth={depth + 1} on={picks.has(k.node)} covered={on || p.covered} recorded={known.has(k.node)} toggle={toggle} conn={conn} />
+              <Leaf key={k.node} kid={k} live={values.get(k.node)} path={[...path, k.name]} depth={depth + 1} on={picks.has(k.node)} covered={on || p.covered} recorded={known.nodes.has(k.node)} toggle={toggle} conn={conn} chosen={chosen === k.node} choose={choose} />
             ) : (
-              <Branch key={k.node} conn={conn} node={k.node} name={k.name} path={[...path, k.name]} depth={depth + 1} picks={picks} known={known} toggle={toggle} covered={on || p.covered} />
+              <Branch key={k.node} conn={conn} node={k.node} name={k.name} path={[...path, k.name]} depth={depth + 1} picks={picks} known={known} toggle={toggle} covered={on || p.covered} chosen={chosen} choose={choose} />
             ),
           )}
       {open && (kids.data?.length ?? 0) > shown && (
@@ -167,15 +206,17 @@ function Branch(p: BranchProps) {
   )
 }
 
-function Leaf({ kid, live, path, depth, on, covered, recorded, toggle, conn }: { kid: Child; live?: Live; path: string[]; depth: number; on: boolean; covered: boolean; recorded: boolean; toggle: (t: Ticked) => void; conn: Connection }) {
+function Leaf({ kid, live, path, depth, on, covered, recorded, toggle, conn, chosen, choose }: { kid: Child; live?: Live; path: string[]; depth: number; on: boolean; covered: boolean; recorded: boolean; toggle: (t: Ticked) => void; conn: Connection; chosen: boolean; choose: (node: string) => void }) {
   const [watched, setWatched] = useWatched(conn.id)
   const isWatched = watched.some((w) => w.node === kid.node)
   return (
-    <div className="kx-tree-row" style={{ paddingLeft: 6 + depth * 18 }} role="treeitem" aria-selected={on} title={kid.node}>
+    <div className={`kx-tree-row${chosen ? ' active' : ''}`} style={{ paddingLeft: 6 + depth * 18 }} role="treeitem" aria-selected={on || chosen} title={kid.node}>
       <span className="kx-tree-toggle" />
       <Tick on={on || covered || recorded} disabled={covered || recorded} label={`Tick ${kid.name}`} onChange={() => toggle({ node: kid.node, path, variable: true })} />
       <IconCircleFilled size={8} className="op-dim" style={{ margin: '0 4px' }} aria-hidden="true" />
-      <span className="kx-tree-name">{kid.name}</span>
+      <button type="button" className="kx-tree-name" disabled={covered && !recorded} onClick={() => (recorded ? choose(kid.node) : toggle({ node: kid.node, path, variable: true }))}>
+        {kid.name}
+      </button>
       {recorded && <span className="kx-badge">recorded</span>}
       <span className={`op-value kx-num${live && live.quality !== 'good' ? ' op-bad' : ''}`} title={live?.problem ?? ''}>
         {live ? (live.problem && live.value === null ? live.quality : show(live.value)) : ''}
@@ -198,7 +239,75 @@ function Leaf({ kid, live, path, depth, on, covered, recorded, toggle, conn }: {
   )
 }
 
-function Basket({ conn, groups, picks, clear }: { conn: Connection; groups: Group[]; picks: Picks; clear: () => void }) {
+/** How a recorded variable is stored: its metric, tags and speed. */
+function Details({ conn, node, groups, ticked, onClose }: { conn: Connection; node: string; groups: Group[]; ticked: number; onClose: () => void }) {
+  const [open, setOpen] = useState<'edit' | 'remove' | null>(null)
+  const { data: row, error } = useQuery({ queryKey: ['variable', conn.id, node], queryFn: () => api.variable(conn.id, node), refetchInterval: 3000 })
+  const group = groups.find((g) => g.id === row?.group)
+  return (
+    <section className="kx-panel kx-glass" aria-label="Recorded variable">
+      <div className="d-flex align-items-center gap-2">
+        <h2 className="kx-panel-title me-auto text-truncate">{row?.path.at(-1) ?? 'Recorded variable'}</h2>
+        {row && <span className="kx-badge">{row.enabled ? 'recorded' : 'paused'}</span>}
+        <button type="button" className="kx-icon-btn plain" aria-label="Close the details" onClick={onClose}>
+          <IconX size={17} />
+        </button>
+      </div>
+      <Problem error={error} />
+      {row === null && <Empty title="No longer recorded" />}
+      {row && (
+        <>
+          <div className="op-scroll">
+            <dl className="op-facts">
+              <dt>Metric in KairoX</dt>
+              <dd className="op-mono">{row.metric}</dd>
+              <dt>Tags</dt>
+              <dd className="op-chips">
+                {Object.entries(row.tags).map(([k, v]) => (
+                  <span key={k} className="kx-badge">
+                    {k}={v}
+                  </span>
+                ))}
+              </dd>
+              <dt>Last stored value</dt>
+              <dd className="d-flex align-items-center gap-2 kx-num">
+                {row.last && row.last.ts !== null ? (
+                  <>
+                    <strong>{show(row.last.value)}</strong> <QualityBadge quality={row.last.quality} /> <span className="kx-sub">{clock(row.last.ts)}</span>
+                  </>
+                ) : (
+                  'nothing yet'
+                )}
+              </dd>
+              <dt>Speed group</dt>
+              <dd>{group ? `${group.name}, ${speed(group.speed_ms)}` : row.group}</dd>
+              <dt>Place on the server</dt>
+              <dd>{row.path.join(' / ')}</dd>
+            </dl>
+            {row.last?.problem && <Problem>{row.last.problem}</Problem>}
+          </div>
+          <div className="d-flex gap-2">
+            {ticked > 0 && (
+              <button type="button" className="btn btn-outline-secondary" onClick={onClose}>
+                Back to {count(ticked)} ticked
+              </button>
+            )}
+            <button type="button" className="btn btn-outline-secondary ms-auto" onClick={() => setOpen('remove')}>
+              Stop recording
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setOpen('edit')}>
+              Change
+            </button>
+          </div>
+          {open === 'edit' && <One conn={conn} row={row} groups={groups} onClose={() => setOpen(null)} />}
+          {open === 'remove' && <Remove conn={conn} n={1} target={{ nodes: [node] }} onClose={() => setOpen(null)} onDone={onClose} />}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Basket({ hidden, conn, groups, picks, clear }: { hidden: boolean; conn: Connection; groups: Group[]; picks: Picks; clear: () => void }) {
   const refresh = useRefresh()
   const navigate = useNavigate()
   const [endings, setEndings] = useState('')
@@ -251,7 +360,7 @@ function Basket({ conn, groups, picks, clear }: { conn: Connection; groups: Grou
   })
 
   return (
-    <section className="kx-panel kx-glass">
+    <section className={`kx-panel kx-glass${hidden ? ' d-none' : ''}`}>
       <h2 className="kx-panel-title">Record</h2>
       {all.length === 0 ? (
         go.data !== undefined ? (
@@ -262,7 +371,7 @@ function Basket({ conn, groups, picks, clear }: { conn: Connection; groups: Grou
           </Empty>
         ) : (
           <Empty title="Nothing ticked yet">
-            <div>Tick a folder to record everything in it, or open it and tick single variables.</div>
+            <div>Tick a folder to record everything in it, or open it and tick single variables. Click a recorded variable to see its metric and tags.</div>
           </Empty>
         )
       ) : (
