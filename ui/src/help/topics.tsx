@@ -59,7 +59,7 @@ const entries = {
   },
   pick: {
     title: 'Pick what to record',
-    body: <p>Tick single variables, a folder, or the whole server. Names are made for you from the folders.</p>,
+    body: <p>Tick single variables, a folder, or the whole server. Names are made for you from the folders. A folder shows a tick when everything in it is recorded, and a dash when only some of it is. Click a recorded variable to see its metric and tags.</p>,
     example: <p>Tick <code>Area1</code> and keep only the endings PV, SP and OP: every loop in that area is recorded, without its hundreds of internal parameters.</p>,
     doc: 'pick-what-to-record',
   },

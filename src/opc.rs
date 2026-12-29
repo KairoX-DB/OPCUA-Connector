@@ -805,8 +805,55 @@ pub async fn scan(s: &Session, limits: &Limits, node: &str, path: &[String], p: 
         }
         level = next;
     }
-    // The type decides what can be recorded; folders have none.
-    let mut out = Scan { truncated, ..Default::default() };
+    let mut out = recordable(s, limits, &found).await?;
+    out.truncated = truncated;
+    Ok(out)
+}
+
+/// How many variables [`all_recorded`] looks at before it gives up.
+const MAX_CHECK: usize = 20_000;
+
+/// Whether every variable below `node` that can be recorded is in `known`.
+/// It stops at the first one that is not. None: too many to tell.
+pub async fn all_recorded(
+    s: &Session,
+    limits: &Limits,
+    node: &str,
+    known: &HashSet<String>,
+) -> Result<Option<bool>, String> {
+    let start = NodeId::from_str(node).map_err(|_| format!("{node} is not a node id."))?;
+    let mut seen = HashSet::from([start.clone()]);
+    let mut level = vec![start];
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for ids in level.chunks(limits.browse) {
+            let mut others = Vec::new();
+            for r in children_of(s, limits, ids).await?.iter().flatten() {
+                let Some(c) = usable(r) else { continue };
+                let id = r.node_id.node_id.clone();
+                if !seen.insert(id.clone()) {
+                    continue;
+                }
+                if c.variable && !known.contains(&c.node) {
+                    others.push((id.clone(), Vec::new()));
+                }
+                next.push(id);
+            }
+            if !others.is_empty() && !recordable(s, limits, &others).await?.found.is_empty() {
+                return Ok(Some(false));
+            }
+            if seen.len() > MAX_CHECK {
+                return Ok(None);
+            }
+        }
+        level = next;
+    }
+    Ok(Some(true))
+}
+
+/// Those of `found` that can be recorded. The type decides; folders have none.
+async fn recordable(s: &Session, limits: &Limits, found: &[(NodeId, Vec<String>)]) -> Result<Scan, String> {
+    let mut out = Scan::default();
     let mut typed: Vec<(Found, NodeId)> = Vec::new();
     for chunk in found.chunks((limits.read / 2).max(1)) {
         let ask: Vec<ReadValueId> = chunk

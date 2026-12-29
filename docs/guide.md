@@ -133,6 +133,17 @@ descriptions. Fill in **Only these endings**, for example `PV, SP, OP`:
 
 Then choose the speed group and press **Record**. The names are shown before you do.
 
+**When you come back**, each folder shows what is recorded in it:
+
+| Folder | Meaning |
+|---|---|
+| Tick, *7 recorded* | everything in it is recorded |
+| Dash, *2 recorded* | some of it is recorded; tick it to record the rest |
+| Empty | nothing in it is recorded |
+
+Click a recorded variable, such as `FIC101.PV`, to see its metric name, tags, speed group and
+last stored value. **Change** and **Stop recording** are there too.
+
 **New variables later.** The connector looks into ticked folders every 10 minutes, and each
 time it connects. New variables wait under **Recorded** for your yes, or are recorded at once,
 as you chose.

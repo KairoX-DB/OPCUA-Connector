@@ -705,9 +705,21 @@ impl App {
         Ok(serde_json::json!({ "total": p.variables.len(), "matching": hits.len(), "rows": rows }))
     }
 
-    /// Nodes already recorded, so the tree can show them ticked.
-    pub fn recorded_nodes(&self, id: &str) -> Vec<String> {
-        self.picked.read().get(id).map_or(Vec::new(), |p| p.variables.iter().map(|v| v.node.clone()).collect())
+    /// What is recorded already, for the ticks in the tree: the nodes, and how
+    /// many there are in each folder. A folder's key is its path, joined.
+    pub fn recorded(&self, id: &str) -> serde_json::Value {
+        let picked = self.picked.read();
+        let all = picked.get(id).map_or(&[][..], |p| &p.variables);
+        let nodes: Vec<&str> = all.iter().map(|v| v.node.as_str()).collect();
+        serde_json::json!({ "nodes": nodes, "folders": folder_counts(all) })
+    }
+
+    /// Whether everything in a folder that can be recorded is recorded.
+    pub async fn all_recorded(&self, id: &str, folder: &str) -> Res<Option<bool>> {
+        let (session, limits) = self.link(id)?.session()?;
+        let known: HashSet<String> =
+            self.picked.read().get(id).map_or(HashSet::new(), |p| p.variables.iter().map(|v| v.node.clone()).collect());
+        opc::all_recorded(&session, &limits, folder, &known).await
     }
 
     pub fn edit_variables(&self, id: &str, filter: &Filter, e: Edit) -> Res<usize> {
@@ -991,6 +1003,19 @@ pub struct Import {
     pub examples: Vec<(Variable, Variable)>,
 }
 
+/// Between the names of a folder's path in [`folder_counts`]. The page uses the same.
+const PATH_SEP: &str = "\u{1f}";
+
+fn folder_counts(all: &[Variable]) -> HashMap<String, usize> {
+    let mut n = HashMap::new();
+    for v in all {
+        for depth in 0..v.path.len() {
+            *n.entry(v.path[..depth].join(PATH_SEP)).or_default() += 1;
+        }
+    }
+    n
+}
+
 /// Which variables an action is for: these nodes, or all that match.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -1230,5 +1255,21 @@ mod tests {
                 && kairox_url("http://a:b@c").is_err()
         );
         assert!(ends_with(&["FIC101.PV".into()], &["pv".into()]) && !ends_with(&["PV2".into()], &["PV".into()]));
+    }
+
+    #[test]
+    fn folders_are_counted_with_all_above() {
+        let v = |p: &[&str]| Variable {
+            node: p.join("."),
+            path: p.iter().map(|s| s.to_string()).collect(),
+            metric: String::new(),
+            group: String::new(),
+            tags: Tags::new(),
+            enabled: true,
+        };
+        let n = folder_counts(&[v(&["A", "B", "x"]), v(&["A", "y"]), v(&["AB", "z"])]);
+        let at = |k: &str| n.get(k).copied();
+        assert_eq!((at(""), at("A"), at("A\u{1f}B"), at("AB")), (Some(3), Some(2), Some(1), Some(1)));
+        assert_eq!(n.len(), 4);
     }
 }

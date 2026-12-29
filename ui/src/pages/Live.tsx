@@ -45,7 +45,7 @@ function View({ conn, groups, pick }: { conn: Connection; groups: Group[]; pick:
     retry: false,
   })
   const recorded = useQuery({ queryKey: ['recorded', conn.id], queryFn: () => api.recorded(conn.id) })
-  const known = useMemo(() => new Set(recorded.data), [recorded.data])
+  const known = useMemo(() => new Set(recorded.data?.nodes), [recorded.data])
   const seen = useRef(new Map<string, Seen>())
   const [tick, setTick] = useState(0)
 

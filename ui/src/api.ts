@@ -178,6 +178,13 @@ export interface Row {
   tags: Tags
   last: { value: Value; quality: string | null; ts: number | null; problem: string | null } | null
 }
+/** What is recorded already. */
+export interface RecordedNodes {
+  nodes: string[]
+  /** How many in each folder, by its path joined with `PATH_SEP`. */
+  folders: Record<string, number>
+}
+export const PATH_SEP = '\u001f'
 export interface Named {
   node: string
   path: string[]
@@ -258,7 +265,9 @@ export const api = {
       'GET',
       `${c(id)}/variables?${q({ search: f.search, group: f.group, problems: f.problems, offset, limit })}`,
     ),
-  recorded: (id: string) => call<string[]>('GET', `${c(id)}/recorded`),
+  variable: (id: string, node: string) => call<{ rows: Row[] }>('GET', `${c(id)}/variables?${q({ node })}`).then((r) => r.rows[0] ?? null),
+  recorded: (id: string) => call<RecordedNodes>('GET', `${c(id)}/recorded`),
+  allRecorded: (id: string, node: string) => call<{ all: boolean | null }>('GET', `${c(id)}/all-recorded?${q({ node })}`),
   edit: (id: string, filter: Filter, change: Edit) =>
     call<{ changed: number }>('POST', `${c(id)}/edit`, { filter, change }),
   remove: (id: string, filter: Filter) => call<{ removed: number }>('POST', `${c(id)}/remove`, { filter }),
