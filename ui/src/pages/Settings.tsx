@@ -1,17 +1,19 @@
 import { IconCheck } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { api, type Role, type Settings as S } from '../api.ts'
 import { Help } from '../components/Help.tsx'
 import { Field, PageHeader, Problem } from '../components/ui.tsx'
-import { useSearchParams } from 'react-router'
 import type { HelpTopic } from '../help/topics.tsx'
 import { useIsAdmin, useRefresh, useSettings } from '../hooks.ts'
+import Backup from './Backup.tsx'
 
 const TABS = [
   { id: 'kairox', label: 'KairoX server' },
   { id: 'names', label: 'Names' },
   { id: 'logins', label: 'Logins', admin: true },
+  { id: 'backup', label: 'Backup', admin: true },
 ]
 
 export default function Settings() {
@@ -33,9 +35,10 @@ export default function Settings() {
       <Problem error={error} />
       {data && (
         <div className="kx-page-scroll">
-          <div className={tab === 'logins' ? 'op-settings' : 'op-single'}>
+          <div className={tab === 'logins' || tab === 'backup' ? 'op-settings' : 'op-single'}>
             {tab === 'kairox' && <Kairox s={data} admin={admin} />}
             {tab === 'names' && <Names s={data} admin={admin} />}
+            {tab === 'backup' && <Backup />}
             {tab === 'logins' && (
               <>
                 <Password role="admin" />

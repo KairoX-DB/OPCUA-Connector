@@ -123,6 +123,8 @@ export interface Settings {
   groups: Group[]
   connections: Connection[]
   viewer: boolean
+  /** The settings from before an import can be downloaded. */
+  was_imported: boolean
   kairox: { url: string; has_key: boolean; ca_pem: string | null } | null
 }
 /** A KairoX server that answered the search. */
@@ -177,6 +179,16 @@ export interface Row {
   own_tags: Tags
   tags: Tags
   last: { value: Value; quality: string | null; ts: number | null; problem: string | null } | null
+}
+/** What importing a settings file does. */
+export interface Restored {
+  exported_ms: number
+  name: [string, string]
+  prefix: [string, string]
+  groups_changed: boolean
+  servers: { name: string; url: string; change: 'new' | 'changed' | 'same' | 'removed'; variables: number; added: number; changed: number; removed: number }[]
+  /** What to type again, because the file has no secrets. */
+  needs: string[]
 }
 /** What is recorded already. */
 export interface RecordedNodes {
@@ -275,6 +287,7 @@ export const api = {
   pending: (id: string) => call<{ total: number; rows: Named[] }>('GET', `${c(id)}/pending`),
   answerPending: (id: string, nodes: string[] | null, record: boolean) =>
     call<{ done: number }>('POST', `${c(id)}/pending`, { nodes, record }),
+  importSettings: (file: string, apply: boolean) => call<Restored>('POST', '/backup', { file, apply }),
   importCsv: (id: string, csv: string, apply: boolean) =>
     call<Import>('POST', `${c(id)}/import`, { csv, apply }),
 }

@@ -153,6 +153,12 @@ const entries = {
     example: <p>Lost the admin password? Run <code>kairox-opcua reset-password</code> on the connector’s server.</p>,
     doc: 'logins-for-the-page',
   },
+  backup: {
+    title: 'Export and import',
+    body: <p>One file with the connector’s name and prefix, speed groups, OPC UA servers and every recorded variable with its metric and tags. It has no passwords, API keys or private keys. An import replaces these settings; readings in KairoX are not touched.</p>,
+    example: <p>Moving to a new computer: export here, install the connector there, import the file, then type the passwords again.</p>,
+    doc: 'export-and-import-settings',
+  },
 } satisfies Record<string, HelpEntry>
 
 export type HelpTopic = keyof typeof entries
