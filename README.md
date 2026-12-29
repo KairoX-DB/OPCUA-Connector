@@ -1,6 +1,6 @@
 # KairoX OPC UA connector
 
-Records data from PLCs, DCS and gateways into [KairoX](https://github.com/KairoX-DB/KairoX)
+Records data from PLCs, DCS and gateways into [KairoX Historian](https://github.com/KairoX-DB/KairoX)
 over OPC UA. It runs as one container next to your plant and has its own web page.
 
 ![Picking variables on the connector's page](docs/images/pick.jpg)
