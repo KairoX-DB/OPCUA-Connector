@@ -47,7 +47,7 @@ It asks for a data folder and a port, starts the connector and prints:
 ```
 
 Open that address. The browser warns about the certificate, because the connector made its
-own; that is expected. Type the code and choose:
+own; that is expected. The setup has four steps. In the first two, type the code and choose:
 
 | Field | Example | What it is |
 |---|---|---|
@@ -59,7 +59,8 @@ Decide the prefix now. You can change it later, but the history stays under the 
 
 ## Connect to KairoX
 
-Open **Settings**. The connector lists the KairoX servers it finds on the network.
+This is step 3 of the setup. Later it is under **Settings, KairoX server**. The connector lists
+the KairoX servers it finds on the network.
 
 1. Press **Connect** next to yours. The connector shows a code, such as `K7M-2QX`.
 2. Press **Open KairoX** and sign in as an administrator. Under **Security, API keys** the
@@ -74,7 +75,12 @@ From another network, type the address, for example `172.16.0.10:8080`.
 
 **An older KairoX, or requests are turned off?** Choose **Paste an API key**. In KairoX, under
 **Security, API keys**, create a key that may **write** `acme.kolkata.*`, copy it, paste it
-with the address and press **Test and save**.
+with the address and press **Test and save**. Leave the key empty if your KairoX works
+without logins.
+
+**Is a certificate needed?** Only when KairoX uses HTTPS with a certificate it made itself.
+**Find and connect** then shows its fingerprint and you press **Trust and connect**. Nothing
+to paste.
 
 The connector sends one reading as a test, so a wrong address or key shows at once.
 
@@ -85,7 +91,7 @@ when it is back.
 
 ![Security and certificate of a server](images/server.jpg)
 
-1. Open **Servers, Add server**.
+1. In step 4 of the setup press **Add server**. Later, open **Servers, Add server**.
 2. Type the address, such as `opc.tcp://192.168.1.20:4840`, and press **Continue**. If you
    know only the computer, type its name or IP and press **Find servers**.
 3. Keep the security that is selected: it is the strongest the server offers.
@@ -237,7 +243,7 @@ Variables that are not in the file stay as they are.
 
 ## Logins for the page
 
-The admin can change everything. A **view-only** login, made under Settings, sees values and
+The admin can change everything. A **view-only** login, made under **Settings, Logins**, sees values and
 settings. Five wrong passwords lock that computer out for 15 minutes.
 
 Lost the admin password? On the connector's server:
@@ -292,7 +298,7 @@ network to KairoX is down, which is a good reason to have one on each site.
 | The server does not trust this connector yet | Accept the connector's certificate on the server, see [Security and certificates](#security-and-certificates) |
 | The server shows a different certificate | Ask whoever runs the server if it was changed, then trust the new one |
 | Nothing answers at the address | Check the port and the firewall between the two servers. The usual port is 4840, Kepware uses 49320 |
-| KairoX does not accept the API key | Make a new key in KairoX and paste it under Settings |
+| KairoX does not accept the API key | Make a new key in KairoX and paste it under **Settings, KairoX server** |
 | The API key may not write these metrics | The key must allow writing your prefix, such as `acme.kolkata.*` |
 | The server has no value for it yet | The variable exists, but the PLC never wrote it |
 | The clock of this server is ahead | Set the clock of the OPC UA server; readings are stored with its time |

@@ -333,6 +333,34 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.op-single {
+  max-width: 760px;
+}
+.op-steps {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.op-steps li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 3px solid var(--kx-line);
+  color: var(--kx-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.op-steps li.done,
+.op-steps li.on {
+  border-top-color: #ff6b6b;
+}
+.op-steps li.on {
+  color: var(--kx-text);
+}
 .op-setup {
   width: min(560px, 100%);
 }

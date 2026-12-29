@@ -5,7 +5,7 @@ import type { Status } from '../api.ts'
 import TimeChart from '../components/TimeChart.tsx'
 import { Empty, PageHeader, Problem, StateBadge } from '../components/ui.tsx'
 import { ago, bytes, count } from '../format.ts'
-import { useStatus } from '../hooks.ts'
+import { useIsAdmin, useStatus } from '../hooks.ts'
 
 const KEEP = 300
 
@@ -51,6 +51,7 @@ const LINES = [
 
 export default function Overview() {
   const { data: s, error } = useStatus()
+  const admin = useIsAdmin()
   const rates = useRates(s)
   const chart = useMemo(() => rates as [number[], ...number[][]], [rates])
   if (!s) return <Problem error={error} />
@@ -61,7 +62,13 @@ export default function Overview() {
   const rate = rates[1].slice(-5)
   return (
     <>
-      <PageHeader title="Overview" help="overview" sub={`Running for ${ago(s.now_ms - s.started_ms)}`} />
+      <PageHeader title="Overview" help="overview" sub={`Running for ${ago(s.now_ms - s.started_ms)}`}>
+        {admin && (!k.url || !s.connections.length) && (
+          <Link to="/setup" className="btn btn-primary">
+            Finish the setup
+          </Link>
+        )}
+      </PageHeader>
       <Problem error={error} />
       <div className="kx-kpis">
         <Kpi
@@ -69,8 +76,8 @@ export default function Overview() {
           label="KairoX"
           value={
             <span className="d-flex align-items-center gap-2">
-              <span className="kx-dot" style={{ background: !k.url ? 'var(--kx-muted)' : k.state.ok ? 'var(--kx-ok)' : 'var(--kx-bad)' }} />
-              {!k.url ? 'Not set' : k.state.ok ? 'Storing' : 'Not reached'}
+              <span className="kx-dot" style={{ background: !k.url || !(k.state.ok || k.state.problem) ? 'var(--kx-muted)' : k.state.ok ? 'var(--kx-ok)' : 'var(--kx-bad)' }} />
+              {!k.url ? 'Not set' : k.state.ok ? 'Storing' : k.state.problem ? 'Not reached' : 'Ready'}
             </span>
           }
           note={k.url ? k.url : <Link to="/settings">Connect to KairoX</Link>}

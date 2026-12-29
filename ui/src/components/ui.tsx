@@ -1,5 +1,5 @@
 // Small pieces the pages share.
-import { IconAlertTriangle, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCheck, IconX } from '@tabler/icons-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -21,6 +21,21 @@ export function PageHeader({ title, sub, help, children }: { title: string; sub?
       </div>
       {children}
     </header>
+  )
+}
+
+const STEPS = ['Password', 'Names', 'KairoX', 'OPC UA']
+
+/** The steps of the first setup, with the current one marked. */
+export function Steps({ at }: { at: number }) {
+  return (
+    <ol className="op-steps" aria-label="Setup steps">
+      {STEPS.map((s, i) => (
+        <li key={s} className={i < at ? 'done' : i === at ? 'on' : ''} aria-current={i === at ? 'step' : undefined}>
+          {i < at ? <IconCheck size={15} aria-label="done" /> : `${i + 1}.`} {s}
+        </li>
+      ))}
+    </ol>
   )
 }
 
