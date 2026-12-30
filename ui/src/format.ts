@@ -1,4 +1,4 @@
-import type { Value } from './api.ts'
+import type { OpenAlarm, Value } from './api.ts'
 
 export const count = (n: number) => n.toLocaleString('en-US')
 
@@ -57,3 +57,16 @@ export const tagText = (t: Record<string, string>) =>
   Object.entries(t)
     .map(([k, v]) => `${k}=${v}`)
     .join(', ')
+
+/** { active: true, acknowledged: false } → "Active, not acknowledged" */
+export function alarmState(s: OpenAlarm['state']): string {
+  const out: string[] = []
+  if (s.enabled === false) out.push('disabled')
+  if (s.active != null) out.push(s.active ? 'active' : 'cleared')
+  if (s.acknowledged != null) out.push(s.acknowledged ? 'acknowledged' : 'not acknowledged')
+  if (s.shelved) out.push('shelved')
+  if (s.suppressed) out.push('suppressed')
+  if (s.out_of_service) out.push('out of service')
+  const t = out.join(', ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}

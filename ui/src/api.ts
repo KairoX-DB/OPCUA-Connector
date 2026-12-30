@@ -63,7 +63,29 @@ export interface Status {
     last_refusal: string | null
     disk_bytes: number
   }
+  alarms: Omit<Status['kairox'], 'url'>
   connections: ConnStatus[]
+}
+export interface AlarmStatus {
+  /** `waiting`: no connection to the server. */
+  state: 'off' | 'waiting' | 'listening' | 'problem'
+  problem: string | null
+  /** The server can't list its current alarms. */
+  no_refresh: boolean
+  open: number
+}
+export interface OpenAlarm {
+  alarm: string
+  branch: string | null
+  name: string
+  source: string
+  type: string
+  severity: number
+  message: string
+  state: Partial<Record<'active' | 'acknowledged' | 'confirmed' | 'suppressed' | 'out_of_service' | 'enabled' | 'shelved' | 'open', boolean | null>>
+  /** Microseconds since 1970. */
+  active_since: number | null
+  time: number
 }
 export interface ConnStatus {
   id: string
@@ -83,6 +105,8 @@ export interface ConnStatus {
   received: number
   clock_skew_ms: number
   pending: number
+  alarms: AlarmStatus | null
+  alarms_received: number
 }
 export type Login =
   | { kind: 'anonymous' }
@@ -108,6 +132,7 @@ export interface Connection {
   pattern: string
   tags: Tags
   folders: Folder[]
+  alarms: { record: 'off' | 'alarms' | 'all'; min_severity: number }
 }
 export interface Group {
   id: string
@@ -278,6 +303,7 @@ export const api = {
       `${c(id)}/variables?${q({ search: f.search, group: f.group, problems: f.problems, offset, limit })}`,
     ),
   variable: (id: string, node: string) => call<{ rows: Row[] }>('GET', `${c(id)}/variables?${q({ node })}`).then((r) => r.rows[0] ?? null),
+  alarms: (id: string) => call<{ total: number; alarms: OpenAlarm[] }>('GET', `${c(id)}/alarms`),
   recorded: (id: string) => call<RecordedNodes>('GET', `${c(id)}/recorded`),
   allRecorded: (id: string, node: string) => call<{ all: boolean | null }>('GET', `${c(id)}/all-recorded?${q({ node })}`),
   edit: (id: string, filter: Filter, change: Edit) =>

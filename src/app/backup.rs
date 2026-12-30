@@ -164,8 +164,9 @@ impl App {
             let link = self.links.write().remove(id);
             if let Some(l) = link {
                 l.shut_down().await;
+                l.alarms.leave().await;
             }
-            for f in ["tags", "last", "alive"] {
+            for f in ["tags", "last", "alive", "alarms"] {
                 self.store.remove(&format!("{f}-{id}.json"));
             }
         }

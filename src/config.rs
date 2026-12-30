@@ -112,6 +112,33 @@ pub struct Connection {
     /// Ticked folders, checked now and then for new variables.
     #[serde(default)]
     pub folders: Vec<Folder>,
+    #[serde(default)]
+    pub alarms: Alarms,
+}
+
+/// What is recorded beside the readings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alarms {
+    pub record: Record,
+    /// Lowest severity recorded, 1 to 1000.
+    pub min_severity: u16,
+}
+
+impl Default for Alarms {
+    fn default() -> Self {
+        Alarms { record: Record::Off, min_severity: 1 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Record {
+    Off,
+    /// Alarms and their steps.
+    Alarms,
+    /// Alarms, and every other event the server sends.
+    All,
 }
 
 fn yes() -> bool {

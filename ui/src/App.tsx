@@ -1,5 +1,6 @@
 import {
   IconAdjustments,
+  IconBell,
   IconDatabase,
   IconHandClick,
   IconLayoutDashboard,
@@ -16,6 +17,7 @@ import { api } from './api.ts'
 import Logo from './components/Logo.tsx'
 import { useSession, useStatus } from './hooks.ts'
 import { SetupScreen, SignInScreen } from './pages/Auth.tsx'
+import Alarms from './pages/Alarms.tsx'
 import Groups from './pages/Groups.tsx'
 import LiveView from './pages/Live.tsx'
 import Overview from './pages/Overview.tsx'
@@ -31,6 +33,7 @@ const NAV = [
   { to: '/servers', label: 'Servers', icon: IconPlugConnected },
   { to: '/pick', label: 'Pick variables', icon: IconHandClick, admin: true },
   { to: '/recorded', label: 'Recorded', icon: IconDatabase },
+  { to: '/alarms', label: 'Alarms', icon: IconBell },
   { to: '/live', label: 'Live view', icon: IconActivityHeartbeat },
   { to: '/groups', label: 'Speed groups', icon: IconAdjustments },
   { to: '/settings', label: 'Settings', icon: IconSettings },
@@ -107,6 +110,7 @@ function Shell({ admin, name, theme, toggle }: { admin: boolean; name: string; t
           {admin && <Route path="pick" element={<Pick />} />}
           {admin && <Route path="setup" element={<Setup />} />}
           <Route path="recorded" element={<Recorded />} />
+          <Route path="alarms" element={<Alarms />} />
           <Route path="live" element={<LiveView />} />
           <Route path="groups" element={<Groups />} />
           <Route path="settings" element={<Settings />} />

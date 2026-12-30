@@ -450,7 +450,7 @@ pub async fn open(
     Ok((session, event_loop.enter()))
 }
 
-/// Reads the messages about changed values and leaves every other structure
+/// Reads the messages about changed values and events, and leaves every other structure
 /// unread. One structure the library can't read would otherwise end the
 /// connection for all variables.
 struct OnlyNotifications;

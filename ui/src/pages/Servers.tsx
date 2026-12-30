@@ -158,6 +158,7 @@ function Details({ conn, stat, groups, admin, onEdit }: { conn: Connection; stat
             server’s time, so set its clock right.
           </Problem>
         )}
+        {stat?.alarms?.problem && <Problem>Alarms: {stat.alarms.problem}</Problem>}
         {real.map(([asked, got]) => (
           <Problem key={asked}>
             This server reads no faster than {speed(got)}, so the group at {speed(Number(asked))} gets a value every {speed(got)}.
@@ -176,6 +177,20 @@ function Details({ conn, stat, groups, admin, onEdit }: { conn: Connection; stat
               {count(stat?.recording ?? 0)} variables
             </Link>
             {!!stat?.problems && `, ${count(stat.problems)} with a problem`}
+          </dd>
+          <dt>Alarms</dt>
+          <dd>
+            {conn.alarms.record === 'off' ? (
+              'Not recorded'
+            ) : (
+              <>
+                <Link to="/alarms" onClick={() => setServer(conn.id)}>
+                  {count(stat?.alarms?.open ?? 0)} open
+                </Link>
+                {conn.alarms.record === 'all' && ', other events are recorded too'}
+                {conn.alarms.min_severity > 1 && `, from severity ${conn.alarms.min_severity}`}
+              </>
+            )}
           </dd>
           {st && (
             <>

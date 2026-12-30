@@ -17,6 +17,7 @@ It makes every connection itself. The only port it opens is the one of its page,
 - [Security and certificates](#security-and-certificates)
 - [Pick what to record](#pick-what-to-record)
 - [Metric names and tags](#metric-names-and-tags)
+- [Alarms and events](#alarms-and-events)
 - [Live view](#live-view)
 - [Speed groups](#speed-groups)
 - [Unchanged or missing](#unchanged-or-missing)
@@ -67,7 +68,7 @@ the KairoX servers it finds on the network.
 2. Press **Open KairoX** and sign in as an administrator. Under **Security, API keys** the
    connector is waiting with the same code.
 3. Press **Accept**. The connector gets an API key that may only write `acme.kolkata.*`
-   (your prefix, then `.*`) and starts sending.
+   (your prefix, then `.*`) and the alarms of its servers, and starts sending.
 
 If your KairoX works without logins, it is connected as soon as you press **Connect**.
 
@@ -75,7 +76,8 @@ If your KairoX works without logins, it is connected as soon as you press **Conn
 From another network, type the address, for example `172.16.0.10:8080`.
 
 **An older KairoX, or requests are turned off?** Choose **Paste an API key**. In KairoX, under
-**Security, API keys**, create a key that may **write** `acme.kolkata.*`, copy it, paste it
+**Security, API keys**, create a key that may **write** `acme.kolkata.*`, and
+`event:acme.kolkata.*` if you also record alarms. Copy it, paste it
 with the address and press **Test and save**. Leave the key empty if your KairoX works
 without logins.
 
@@ -85,8 +87,8 @@ to paste.
 
 The connector sends one reading as a test, so a wrong address or key shows at once.
 
-If KairoX is away later, readings wait on the connector's disk, up to 10 GB, and are sent
-when it is back.
+If KairoX is away later, readings and alarms wait on the connector's disk, up to 10 GB
+together, and are sent when it is back.
 
 ## Add an OPC UA server
 
@@ -176,6 +178,56 @@ The closest one wins. **A new name or tag is used from then on.** Older readings
 
 The name pattern of a server can be changed under **Servers, Edit**. `{prefix}.{path}` leaves
 the server's short name out.
+
+## Alarms and events
+
+![Open alarms](images/alarms.jpg)
+
+If your server reports alarms (OPC UA Alarms and Conditions), the connector can save every step of
+them: raised, acknowledged, cleared and so on, with who did it. You don't pick alarms one by one.
+
+1. In KairoX, install the **Events** add-on.
+2. Open **Servers, Edit** and set **Alarms and events** to **Record alarms**.
+3. Open **Alarms**. It lists what is open now: alarms that are active or not acknowledged.
+
+![The two settings at the bottom of Servers, Edit](images/alarms-setting.jpg)
+
+| Choice | What is saved |
+|---|---|
+| Don't record | Nothing. This is how every server starts |
+| Record alarms | Alarms and all their steps |
+| Record alarms and all other events | Also the rest, such as logins and setpoint changes, if the server sends them |
+
+**Lowest severity** leaves out less urgent ones. OPC UA counts from 1 to 1000, and your control
+system decides what the numbers mean. An alarm that is recorded once is followed until it ends.
+
+**Example.** Tank 1 of `dcs1` gets too full:
+
+| Time | Step in KairoX | Who |
+|---|---|---|
+| 08:00:12 | `raised`, severity 700, limit 80 | |
+| 08:02:40 | `acknowledged`, "Valve opened" | asha |
+| 08:10:05 | `cleared` | |
+
+In KairoX these are in the stream `acme.kolkata.dcs1`, the prefix and the server's short name.
+
+**The connector never acknowledges an alarm.** Operators do that on their usual screen, and the
+connector saves that they did.
+
+**When the connection was lost**, the connector asks the server for all its current alarms and
+puts the list right:
+
+| What happened meanwhile | What is saved |
+|---|---|
+| An alarm was raised and is still open | Its present state |
+| An alarm was acknowledged | Its present state |
+| An alarm ended | `lost`: it is no longer open, and nobody saw when it ended |
+| An alarm came and went | Nothing. The server no longer knows about it |
+
+The same goes for the time the connector itself was off. When only KairoX is away nothing is
+missed: the steps wait on disk, up to 1 GB, and are sent later.
+
+`scripts/alarm-test.py` in this repository tests all this against a simulated server.
 
 ## Live view
 
@@ -344,6 +396,10 @@ To change only some variables, use the CSV file on **Recorded** instead.
 | Nothing answers at the address | Check the port and the firewall between the two servers. The usual port is 4840, Kepware uses 49320 |
 | KairoX does not accept the API key | Make a new key in KairoX and paste it under **Settings, KairoX server** |
 | The API key may not write these metrics | The key must allow writing your prefix, such as `acme.kolkata.*` |
+| The API key may not write alarms | The key was made before alarms were recorded. Connect again under **Settings, KairoX server**, or let the key write `event:acme.kolkata.*` |
+| KairoX can't save alarms now | Install or update the **Events** add-on in KairoX. The steps wait on disk until then |
+| This KairoX can't take alarms yet | Upgrade KairoX |
+| This server offers no alarms or events | It has only variables. Ask its supplier for "Alarms and Conditions" |
 | The server has no value for it yet | The variable exists, but the PLC never wrote it |
 | The clock of this server is ahead | Set the clock of the OPC UA server; readings are stored with its time |
 

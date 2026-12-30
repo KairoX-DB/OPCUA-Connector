@@ -93,6 +93,24 @@ const entries = {
     example: <p><code>acme.kolkata.dcs1.Area1.FIC101.PV</code></p>,
     doc: 'metric-names-and-tags',
   },
+  alarms: {
+    title: 'Open alarms',
+    body: <p>Alarms on this server that are active, or wait for someone to acknowledge them. Every step is saved in KairoX. This page only shows them: operators acknowledge on their usual screen, and this connector never does it for them.</p>,
+    example: <p>A tank overflows at 08:00, an operator acknowledges at 08:02, and the level is normal at 08:10. The alarm is listed here from 08:00 to 08:10, and KairoX keeps all three steps.</p>,
+    doc: 'alarms-and-events',
+  },
+  recordAlarms: {
+    title: 'Alarms and events',
+    body: <p>Also saves what the server reports as an alarm: raised, acknowledged, cleared and so on. “All other events” adds the rest, such as logins and setpoint changes. Many servers send a lot of these. KairoX needs its Events add-on for both.</p>,
+    example: <p>Start with <strong>Record alarms</strong>. Choose all other events if you also want to know who changed a setpoint.</p>,
+    doc: 'alarms-and-events',
+  },
+  minSeverity: {
+    title: 'Lowest severity',
+    body: <p>OPC UA gives each alarm a severity from 1 to 1000, where 1000 is the most urgent. Less severe ones are not recorded. An alarm that is recorded once is followed until it ends.</p>,
+    example: <p><code>500</code> leaves out information messages on most servers. What each number means is decided in your control system.</p>,
+    doc: 'alarms-and-events',
+  },
   live: {
     title: 'Live view',
     body: <p>Current values straight from the server, like the data view in UaExpert. Nothing here is recorded until you add it to a speed group. Up to 200 variables.</p>,
