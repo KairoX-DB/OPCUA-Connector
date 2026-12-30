@@ -16,9 +16,19 @@ was connected must be in KairoX, and KairoX's open alarms must be the server's.
 
 "Away" is made by this script, which passes requests on to the real one.
 
-Takes about 90 seconds. Uses its own data folder and a new stream each time.
+The whole chain, with a KairoX that asks for a sign-in:
+
+  KAIROX_ADMIN_PASSWORD=... python3 scripts/alarm-test.py --kairox http://127.0.0.1:8080 --admin \\
+      --stop kairox --stop kairox-events --stop cassandra
+
+--admin: the connector asks KairoX for access and this script accepts, as an
+administrator would. --stop: a container on this computer that is killed for
+10 seconds. Never do that to a KairoX that somebody uses.
+
+Takes about 90 seconds, and one minute more for each --stop. Uses its own data
+folder and a new stream each time.
 """
-import argparse, asyncio, atexit, collections, gzip, json, os, shlex, signal, subprocess, sys, tempfile, threading, time
+import argparse, asyncio, atexit, base64, collections, gzip, json, os, shlex, signal, subprocess, sys, tempfile, threading, time
 import urllib.error, urllib.request
 from datetime import timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,7 +43,11 @@ A.add_argument("--binary", default="target/debug/kairox-opcua")
 A.add_argument("--kairox", help="a real KairoX with the Events add-on")
 A.add_argument("--key", default="")
 A.add_argument("--addon", help="the Events add-on without KairoX; --key is its token")
+A.add_argument("--admin", action="store_true", help="ask for access; the password is in KAIROX_ADMIN_PASSWORD")
+A.add_argument("--stop", action="append", default=[], metavar="CONTAINER", help="kill it for 10 s; can be repeated")
 A = A.parse_args()
+if A.admin and not A.kairox:
+    sys.exit("--admin needs --kairox")
 PORT, PAGE = 18086, 18087
 PREFIX = f"alarmtest{int(time.time())}"
 STREAM = f"{PREFIX}.plc"
@@ -116,6 +130,17 @@ class Real(StandIn):
         super().__init__()
         self.real = (A.kairox or A.addon).rstrip("/")
         self.auth = {"authorization": f"Bearer {A.key}"} if A.key else {}
+        if A.admin:
+            login = "admin:" + os.environ["KAIROX_ADMIN_PASSWORD"]
+            self.auth = {"authorization": "Basic " + base64.b64encode(login.encode()).decode()}
+            self.url = self.real
+
+    def accept(self, code):
+        """Let the connector that shows this code have its key."""
+        at = f"{self.real}/api/v1/connectors/requests"
+        r = next(r for r in http("GET", at, None, self.auth)[0]["requests"] if r["code"] == code)
+        assert r["events"] and r["metrics"] == f"{PREFIX}.*", r
+        http("POST", f"{at}/{r['id']}/accept", {}, self.auth)
 
     def path(self, p):
         return self.real + (p if A.kairox else p.removeprefix("/api/v1"))
@@ -221,7 +246,16 @@ class Connector:
         _, h = http("POST", f"{self.base}/setup",
                     {"code": code, "password": os.urandom(12).hex(), "name": "alarm-test", "prefix": PREFIX}, self.cookie)
         self.cookie["cookie"] = h["set-cookie"].split(";")[0]
-        self.call("PUT", "/kairox", {"url": kairox.url, "key": kairox.key})
+        if A.admin:
+            kairox.accept(self.call("POST", "/kairox/ask", {"url": kairox.url})["code"])
+            for _ in range(60):
+                if (now := self.call("GET", "/kairox/ask"))["state"] != "waiting":
+                    break
+                time.sleep(0.5)
+            if now["state"] != "connected":
+                sys.exit(f"the connector got no access: {now}")
+        else:
+            self.call("PUT", "/kairox", {"url": kairox.url, "key": kairox.key})
         self.id = self.call("POST", "/connections", {
             "id": "", "name": "plc", "url": A.server, "policy": "None", "mode": "None", "login": {"kind": "anonymous"},
             "alarms": {"record": "alarms", "min_severity": 1}})["id"]
@@ -247,9 +281,13 @@ class Connector:
         self.p.wait()
 
 
-async def settled(kairox, seen):
-    """Whether KairoX's open alarms become the server's within 15 s."""
-    end = time.time() + 15
+def docker(*what):
+    subprocess.run(["docker", *what], check=True, stdout=subprocess.DEVNULL)
+
+
+async def settled(kairox, seen, wait):
+    """Whether KairoX's open alarms become the server's within `wait` seconds."""
+    end = time.time() + wait
     while True:
         try:
             got, want = await asyncio.to_thread(kairox.open), seen.open()
@@ -278,11 +316,19 @@ async def main():
         bad += not ok
         print(f"{'PASS' if ok else 'FAIL'}  {what}: {text}", flush=True)
 
-    async def compare(what, seen, frm):
+    async def compare(what, seen, frm, wait=15):
         await asyncio.sleep(1)
-        ok, n, diff = await settled(kairox, seen)
+        ok, n, diff = await settled(kairox, seen, wait)
         await asyncio.sleep(2)
-        steps, gone = await asyncio.to_thread(missing, kairox, seen, frm, time.time() - 3)
+        to, end = time.time() - 3, time.time() + (wait if wait > 15 else 0)
+        while True:
+            try:
+                steps, gone = await asyncio.to_thread(missing, kairox, seen, frm, to)
+            except OSError:
+                steps, gone = 0, 1
+            if not gone or time.time() > end:
+                break
+            await asyncio.sleep(1)
         say(what, ok and not gone, f"{n} alarms open, same as the server {diff or ''}; {steps} steps seen, {gone} missing")
 
     async with Listener() as seen:
@@ -309,15 +355,24 @@ async def main():
         await asyncio.sleep(5)
         await compare("connector killed for 8 s", seen, t)
 
-        t = time.time()
-        await asyncio.to_thread(kairox.pause)
-        await asyncio.sleep(10)
-        await asyncio.to_thread(kairox.resume)
-        await asyncio.sleep(3)
-        await compare("KairoX away for 10 s", seen, t)
+        if not A.admin:
+            t = time.time()
+            await asyncio.to_thread(kairox.pause)
+            await asyncio.sleep(10)
+            await asyncio.to_thread(kairox.resume)
+            await asyncio.sleep(3)
+            await compare("KairoX away for 10 s", seen, t)
+
+        for name in A.stop:
+            t = time.time()
+            await asyncio.to_thread(docker, "kill", name)
+            await asyncio.sleep(10)
+            await asyncio.to_thread(docker, "start", name)
+            await asyncio.sleep(3)
+            await compare(f"{name} killed for 10 s", seen, t, 120)
 
     before = {a for a in kairox.open()}
-    subprocess.run(["docker", "restart", "-t", "1", A.container], check=True, stdout=subprocess.DEVNULL)
+    docker("restart", "-t", "1", A.container)
     for _ in range(60):
         try:
             async with Listener() as seen:
