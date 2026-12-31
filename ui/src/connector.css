@@ -410,3 +410,12 @@
   background: var(--kx-chip);
   color: var(--kx-text);
 }
+
+/* Eight pages in the menu on a laptop. */
+@media (max-width: 1500px) {
+  .kx-navrow .kx-nav {
+    padding-inline: 9px;
+    font-size: 0.875rem;
+    gap: 6px;
+  }
+}

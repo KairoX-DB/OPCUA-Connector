@@ -106,14 +106,26 @@ export default function Overview() {
         <Kpi
           icon={<IconDeviceFloppy size={18} />}
           label="Waiting on disk"
-          value={count(k.waiting)}
-          note={k.waiting ? `readings, ${bytes(k.disk_bytes)}` : 'everything is stored'}
+          value={count(k.waiting + s.alarms.waiting)}
+          note={
+            s.alarms.waiting
+              ? `${count(k.waiting)} readings, ${count(s.alarms.waiting)} alarm steps`
+              : k.waiting
+                ? `readings, ${bytes(k.disk_bytes)}`
+                : 'everything is stored'
+          }
         />
       </div>
       {k.state.problem && <Problem>{k.state.problem}</Problem>}
       {k.lost > 0 && (
         <Problem>
           {count(k.lost)} readings were not stored. {k.last_refusal}
+        </Problem>
+      )}
+      {(k.url || s.alarms.waiting > 0) && s.alarms.state.problem && <Problem>Alarms: {s.alarms.state.problem} {count(s.alarms.waiting)} wait on disk.</Problem>}
+      {s.alarms.lost > 0 && (
+        <Problem>
+          {count(s.alarms.lost)} alarm steps or events were not stored. {s.alarms.last_refusal}
         </Problem>
       )}
       <div className="op-overview">
@@ -135,6 +147,7 @@ export default function Overview() {
                 <div className="kx-sub">
                   {count(c.recording)} variables recorded{c.pending > 0 && `, ${count(c.pending)} new ones wait for your yes`}
                 </div>
+                {c.alarms && c.alarms.state !== 'off' && <div className="kx-sub">{count(c.alarms.open)} open alarms</div>}
                 {c.status?.problem && <div className="op-warn">{c.status.problem}</div>}
               </Link>
             ))}

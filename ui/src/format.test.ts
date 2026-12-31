@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ago, bytes, parseTags, show, speed, tagText } from './format.ts'
+import { ago, alarmState, bytes, parseTags, show, speed, tagText } from './format.ts'
 
 test('speeds read like people say them', () => {
   expect([100, 250, 1000, 90_000, 60_000, 3_600_000].map(speed)).toEqual(['0.1 s', '0.25 s', '1 s', '90 s', '1 min', '1 h'])
@@ -10,6 +10,10 @@ test('sizes and ages', () => {
 })
 test('values', () => {
   expect([1, 0.1 + 0.2, true, 'a', null].map(show)).toEqual(['1', '0.3', 'true', 'a', ''])
+})
+test('the state of an alarm', () => {
+  expect(alarmState({ active: true, acknowledged: false, shelved: false })).toBe('Active, not acknowledged')
+  expect(alarmState({ enabled: false, active: null })).toBe('Disabled')
 })
 test('tags are written as name=value', () => {
   expect(parseTags(' site=kolkata, area = boiler ,')).toEqual({ tags: { site: 'kolkata', area: 'boiler' } })

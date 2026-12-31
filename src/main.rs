@@ -1,5 +1,6 @@
 //! KairoX OPC UA connector: records OPC UA data into KairoX.
 
+mod alarms;
 mod app;
 mod auth;
 mod config;
@@ -7,6 +8,7 @@ mod finder;
 mod link;
 mod naming;
 mod opc;
+mod outbox;
 mod recorder;
 mod sender;
 mod web;
@@ -26,7 +28,7 @@ kairox-opcua health           exit 0 when the connector is running
 Settings (environment):
   KAIROX_OPCUA_DATA       data folder (default ./data)
   KAIROX_OPCUA_LISTEN     address of the page (default 0.0.0.0:8085)
-  KAIROX_OPCUA_BUFFER_GB  disk used while KairoX is away (default 10)
+  KAIROX_OPCUA_BUFFER_GB  disk used while KairoX is away (default 10, a tenth for alarms)
   KAIROX_OPCUA_TLS_CERT   own certificate (PEM), with KAIROX_OPCUA_TLS_KEY
   KAIROX_OPCUA_HTTP       set to 1 to serve plain HTTP, behind a proxy only
   RUST_LOG                log level (default info)";

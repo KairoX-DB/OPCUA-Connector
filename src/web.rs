@@ -67,6 +67,7 @@ pub fn router(app: Arc<App>, secure: bool) -> Router {
         .route("/connections/{id}/recorded", get(recorded))
         .route("/connections/{id}/all-recorded", get(all_recorded))
         .route("/connections/{id}/pending", get(pending))
+        .route("/connections/{id}/alarms", get(open_alarms))
         .route("/connections/{id}/export.csv", get(export))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), viewer));
     let change = Router::new()
@@ -422,6 +423,15 @@ async fn stop_asking(State(c): S) -> Out {
 async fn save_groups(State(c): S, Json(b): Json<Vec<Group>>) -> Out {
     c.app.save_groups(b)?;
     ok()
+}
+
+/// The alarms that are open on a server, the most severe first.
+async fn open_alarms(State(c): S, Path(id): Path<String>) -> Out {
+    let mut all = c.app.link(&id)?.alarms.list().await;
+    all.sort_by(|a, b| b.severity.cmp(&a.severity).then(b.time.cmp(&a.time)));
+    let total = all.len();
+    all.truncate(1000);
+    Ok(Json(json!({ "total": total, "alarms": all })))
 }
 
 async fn own_certificate(

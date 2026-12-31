@@ -1,6 +1,7 @@
 //! One OPC UA server: keeps the connection up, keeps the subscriptions in
 //! step with what the admin picked and hands readings to the sender.
 
+use crate::alarms::{self, Alarms};
 use crate::config::{Connection, Group, Mode, Store};
 use crate::opc::{self, CertInfo, ConnectError, Identity, Limits};
 use crate::recorder::{Reading, Rule, State};
@@ -86,6 +87,7 @@ pub struct Link {
     identity: Arc<Identity>,
     sender: Arc<Sender>,
     store: Arc<Store>,
+    pub alarms: Arc<Alarms>,
     conn: RwLock<Connection>,
     items: Mutex<HashMap<NodeId, Item>>,
     changed: watch::Sender<u64>,
@@ -117,7 +119,13 @@ enum Event {
 }
 
 impl Link {
-    pub fn new(conn: Connection, identity: Arc<Identity>, sender: Arc<Sender>, store: Arc<Store>) -> Arc<Link> {
+    pub fn new(
+        conn: Connection,
+        identity: Arc<Identity>,
+        sender: Arc<Sender>,
+        store: Arc<Store>,
+        alarms: Arc<Alarms>,
+    ) -> Arc<Link> {
         let id = conn.id.clone();
         // After a crash the last value is known up to 30 s back, and the
         // moment it stopped to 2 s.
@@ -138,6 +146,7 @@ impl Link {
             identity,
             sender,
             store,
+            alarms,
             conn: RwLock::new(conn),
             items: Default::default(),
             changed: watch::channel(0).0,
@@ -153,7 +162,7 @@ impl Link {
     }
 
     /// Record exactly these variables from now on.
-    pub fn apply(&self, conn: Connection, plan: Vec<PlanItem>, groups: &[Group]) {
+    pub fn apply(&self, conn: Connection, plan: Vec<PlanItem>, groups: &[Group], alarms: alarms::Plan) {
         let now = self.server_now();
         let mut out = Vec::new();
         {
@@ -206,6 +215,7 @@ impl Link {
             }
         }
         self.sender.push(out);
+        self.alarms.want(alarms);
         *self.conn.write() = conn;
         self.changed.send_modify(|v| *v += 1);
     }
@@ -307,6 +317,7 @@ impl Link {
             if *stop.borrow() {
                 return;
             }
+            self.alarms.follow().await;
             let conn = self.conn.read().clone();
             if !conn.enabled {
                 self.set_status("off", None, None);
@@ -378,7 +389,11 @@ impl Link {
                 }
             }
         });
-        let end = self.connected(conn, &session, &tx, &mut events, changed, stop).await;
+        let mut collector = None;
+        let end = self.connected(conn, &session, &tx, &mut events, changed, stop, &mut collector).await;
+        if let Some(c) = collector {
+            alarms::Collector::stop(c).await;
+        }
         // Nothing more is taken from this session.
         self.epoch.fetch_add(1, Relaxed);
         if !matches!(end, End::Lost(_)) {
@@ -388,6 +403,7 @@ impl Link {
         end
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn connected(
         self: &Arc<Self>,
         conn: &Connection,
@@ -396,6 +412,7 @@ impl Link {
         events: &mut mpsc::UnboundedReceiver<Event>,
         changed: &mut watch::Receiver<u64>,
         stop: &mut watch::Receiver<bool>,
+        collector: &mut Option<alarms::Collector>,
     ) -> End {
         loop {
             tokio::select! {
@@ -420,6 +437,7 @@ impl Link {
         if let Err(e) = self.subscribe(session, &limits, epoch, tx, &mut subs).await {
             return End::Lost(e);
         }
+        *collector = self.collect_alarms(session, tx);
         let mut tick = tokio::time::interval(Duration::from_millis(100));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut last_tick = self.server_now();
@@ -449,6 +467,13 @@ impl Link {
                     }
                     if let Err(e) = self.subscribe(session, &limits, epoch, tx, &mut subs).await {
                         return End::Lost(e);
+                    }
+                    if self.alarms.changed() {
+                        if let Some(c) = collector.take() {
+                            c.stop().await;
+                        }
+                        self.alarms.follow().await;
+                        *collector = self.collect_alarms(session, tx);
                     }
                     snapshot.reset_after(Duration::from_secs(5));
                 }
@@ -481,6 +506,19 @@ impl Link {
                 }
             }
         }
+    }
+
+    fn collect_alarms(
+        self: &Arc<Self>,
+        session: &Arc<Session>,
+        tx: &mpsc::UnboundedSender<Event>,
+    ) -> Option<alarms::Collector> {
+        let (me, tx) = (self.clone(), tx.clone());
+        let metric = move |n: &NodeId| me.items.lock().get(n).map(|i| i.series.metric.clone());
+        let ended = move |s| {
+            let _ = tx.send(Event::Down(format!("The server stopped sending alarms ({s}).")));
+        };
+        self.alarms.collect(session.clone(), self.skew.load(Relaxed), Box::new(metric), Box::new(ended))
     }
 
     async fn read_clock(&self, session: &Session) {

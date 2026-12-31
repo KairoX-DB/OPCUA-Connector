@@ -28,6 +28,7 @@ export default function ServerDialog({ conn, onClose, onSaved }: { conn: Connect
   const [name, setName] = useState(conn?.name ?? '')
   const [pattern, setPattern] = useState(conn?.pattern ?? '{prefix}.{connection}.{path}')
   const [tags, setTags] = useState(tagText(conn?.tags ?? {}))
+  const [alarms, setAlarms] = useState<Connection['alarms']>(conn?.alarms ?? { record: 'off', min_severity: 1 })
 
   const search = useMutation({ mutationFn: () => api.find(url) })
   const discover = useMutation({
@@ -72,6 +73,7 @@ export default function ServerDialog({ conn, onClose, onSaved }: { conn: Connect
         trusted: needsTrust ? found!.cert!.fingerprint : (conn?.trusted ?? null),
         pattern,
         tags: t.tags,
+        alarms: { ...alarms, min_severity: alarms.min_severity || 1 },
       })
     },
     onSuccess: (r) => {
@@ -226,6 +228,26 @@ export default function ServerDialog({ conn, onClose, onSaved }: { conn: Connect
             <Field label="Tags on everything from here" help="tags" id="op-tags" hint="Optional">
               <input id="op-tags" className="form-control" placeholder="site=kolkata, area=boiler" value={tags} onChange={(e) => setTags(e.target.value)} />
             </Field>
+            <Field label="Alarms and events" help="recordAlarms" id="op-alarms">
+              <Select id="op-alarms" value={alarms.record} onChange={(e) => setAlarms({ ...alarms, record: e.target.value as Connection['alarms']['record'] })}>
+                <option value="off">Don’t record</option>
+                <option value="alarms">Record alarms</option>
+                <option value="all">Record alarms and all other events</option>
+              </Select>
+            </Field>
+            {alarms.record !== 'off' && (
+              <Field label="Lowest severity" help="minSeverity" id="op-severity" hint="1 to 1000. 1 records all">
+                <input
+                  id="op-severity"
+                  type="number"
+                  min={1}
+                  max={1000}
+                  className="form-control"
+                  value={alarms.min_severity || ''}
+                  onChange={(e) => setAlarms({ ...alarms, min_severity: Math.round(Number(e.target.value)) })}
+                />
+              </Field>
+            )}
           </div>
           <Problem error={save.error} />
         </>

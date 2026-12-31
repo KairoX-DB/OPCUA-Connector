@@ -200,11 +200,20 @@ pub async fn ask(app: &Arc<App>, k: Kairox) -> Result<Asked, String> {
         return Ok(app.asking.set(Asked::Connected { url }));
     }
     let cfg = app.cfg();
-    let body = json!({
+    let mut body = json!({
         "name": plain(&cfg.name), "kind": "OPC UA", "version": env!("CARGO_PKG_VERSION"), "prefix": cfg.prefix,
+        // Alarms too, in streams under the prefix.
+        "events": true,
     });
-    let r = http.post(format!("{url}/api/v1/connectors/requests")).json(&body).send().await.map_err(|e| explain(&e))?;
-    let v = answer(r).await.map_err(|e| format!("KairoX refused the request: {}", e.1))?;
+    let to = format!("{url}/api/v1/connectors/requests");
+    let mut r = answer(http.post(&to).json(&body).send().await.map_err(|e| explain(&e))?).await;
+    if matches!(r, Err((400 | 422, _))) {
+        // An older KairoX may not know that field. Readings work without it,
+        // and sending alarms says what is missing.
+        body.as_object_mut().expect("an object").remove("events");
+        r = answer(http.post(&to).json(&body).send().await.map_err(|e| explain(&e))?).await;
+    }
+    let v = r.map_err(|e| format!("KairoX refused the request: {}", e.1))?;
     let (Some(id), Some(token), Some(code), Some(expires_ms)) =
         (v["id"].as_str(), v["token"].as_str(), v["code"].as_str(), v["expires"].as_i64())
     else {

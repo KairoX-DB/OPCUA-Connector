@@ -11,6 +11,7 @@ over OPC UA. It runs as one container next to your plant and has its own web pag
   with thousands of tags needs no list typed by hand.
 - **Live view.** Watch and chart any tag before you record it.
 - **Speed groups.** 1 second for what is critical, a minute for what is slow.
+- **Alarms too.** Every step of an alarm is saved: raised, acknowledged by whom, cleared.
 - **Unchanged is not missing.** A steady value is stored again every 10 minutes, and
   a lost connection leaves a mark, so gaps are visible.
 - **Nothing lost when KairoX is away.** Readings wait on disk and are sent later.
@@ -50,6 +51,7 @@ cargo test
 ```
 
 `cd ui && npm run dev` serves the page with live reload against a running connector. For a
-PLC to test with: `docker run --rm --network host mcr.microsoft.com/iotedge/opc-plc --pn=50000 --aa`.
+PLC to test with: `docker run --rm --network host mcr.microsoft.com/iotedge/opc-plc --pn=50000 --aa`. Add `--alm` for
+alarms; `scripts/alarm-test.py` tests recording them.
 
 Apache-2.0

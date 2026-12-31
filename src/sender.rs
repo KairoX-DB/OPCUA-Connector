@@ -346,28 +346,37 @@ pub enum PostError {
     Retry(String),
 }
 
-pub async fn post(http: &reqwest::Client, k: &Kairox, batches: &[WriteBatch]) -> Result<(), PostError> {
+/// Post JSON to KairoX: the answer's code and errors, or why there is none.
+pub async fn request(http: &reqwest::Client, k: &Kairox, path: &str, body: &str) -> Result<(u16, Vec<String>), String> {
     let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
-    gz.write_all(body(batches).as_bytes()).expect("memory");
+    gz.write_all(body.as_bytes()).expect("memory");
     let mut req = http
-        .post(format!("{}/api/v1/datapoints", k.url.trim_end_matches('/')))
+        .post(format!("{}{path}", k.url.trim_end_matches('/')))
         .header("content-type", "application/json")
         .header("content-encoding", "gzip")
         .body(gz.finish().expect("memory"));
     if !k.key.is_empty() {
         req = req.bearer_auth(&k.key);
     }
-    let res = req.send().await.map_err(|e| PostError::Retry(explain(&e)))?;
+    let res = req.send().await.map_err(|e| explain(&e))?;
     let code = res.status().as_u16();
     if res.status().is_success() {
-        return Ok(());
+        return Ok((code, Vec::new()));
     }
     let text = res.text().await.unwrap_or_default();
-    let why = serde_json::from_str::<serde_json::Value>(&text)
+    let errors = serde_json::from_str::<serde_json::Value>(&text)
         .ok()
-        .and_then(|v| v["errors"][0].as_str().map(String::from))
-        .unwrap_or_else(|| text.chars().take(200).collect());
+        .and_then(|v| Some(v["errors"].as_array()?.iter().filter_map(|e| e.as_str().map(String::from)).collect()))
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or_else(|| vec![text.chars().take(200).collect()]);
+    Ok((code, errors))
+}
+
+pub async fn post(http: &reqwest::Client, k: &Kairox, batches: &[WriteBatch]) -> Result<(), PostError> {
+    let (code, errors) = request(http, k, "/api/v1/datapoints", &body(batches)).await.map_err(PostError::Retry)?;
+    let why = errors.into_iter().next().unwrap_or_default();
     Err(match code {
+        200..=299 => return Ok(()),
         400 | 413 | 422 => PostError::Refused(why),
         401 if k.key.is_empty() => {
             PostError::Retry("KairoX asks for an API key. Paste one that may write your metrics.".into())

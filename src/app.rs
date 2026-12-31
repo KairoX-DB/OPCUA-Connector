@@ -2,9 +2,11 @@
 
 mod backup;
 
+use crate::alarms::{self, Alarms};
 use crate::config::{self, Config, Connection, Folder, Group, Kairox, Login, Store, Tags, Variable};
 use crate::link::{Link, PlanItem};
 use crate::opc::{self, Found, Identity, Progress, Scan};
+use crate::outbox::Outbox;
 use crate::sender::{self, PostError, Sender, Series};
 use crate::{naming, now_ms};
 use anyhow::Context;
@@ -52,6 +54,7 @@ pub struct App {
     pub store: Arc<Store>,
     pub identity: Arc<Identity>,
     pub sender: Arc<Sender>,
+    pub outbox: Arc<Outbox>,
     cfg: RwLock<Config>,
     picked: RwLock<HashMap<String, Picked>>,
     links: RwLock<HashMap<String, Arc<Link>>>,
@@ -77,8 +80,11 @@ impl App {
         let store = Arc::new(store);
         let cfg: Config = store.load("config.json")?.unwrap_or_default();
         let identity = Arc::new(Identity::open(&store.dir)?);
-        let sender = Sender::start(&store.dir.join("buffer"), buffer_bytes, cfg.kairox.clone())
+        // A tenth of the disk space is for alarms and events.
+        let sender = Sender::start(&store.dir.join("buffer"), buffer_bytes / 10 * 9, cfg.kairox.clone())
             .context("opening the disk buffer")?;
+        let outbox = Outbox::start(&store.dir.join("alarm-buffer"), buffer_bytes / 10, cfg.kairox.clone())
+            .context("opening the disk buffer of alarms")?;
         let mut picked = HashMap::new();
         for c in &cfg.connections {
             picked.insert(c.id.clone(), store.load::<Picked>(&tags_file(&c.id))?.unwrap_or_default());
@@ -87,6 +93,7 @@ impl App {
             store,
             identity,
             sender,
+            outbox,
             cfg: RwLock::new(cfg),
             picked: RwLock::new(picked),
             links: Default::default(),
@@ -174,6 +181,7 @@ impl App {
             c.kairox = Some(k.clone());
             Ok(())
         })?;
+        self.outbox.set_target(Some(k.clone()));
         self.sender.set_target(Some(k));
         // The test above just stored a reading there.
         self.sender.set_reached();
@@ -188,6 +196,10 @@ impl App {
             return Err(format!(
                 "{n} readings with the old prefix still wait for KairoX. Change the prefix once they are sent."
             ));
+        }
+        let n = self.outbox.waiting.load(Relaxed);
+        if n > 0 {
+            return Err(format!("{n} alarms or events still wait for KairoX. Change the prefix once they are sent."));
         }
         self.test_kairox(&k, prefix)
             .await
@@ -242,6 +254,12 @@ impl App {
 
     pub fn save_connection(&self, mut new: Connection) -> Res<String> {
         check_connection(&mut new)?;
+        let prefix = self.cfg.read().prefix.clone();
+        if new.alarms.record != config::Record::Off && prefix.len() + 1 + naming::clean(&new.name).len() > 100 {
+            return Err(
+                "To record alarms, the prefix and the short name together may have at most 99 characters.".into()
+            );
+        }
         let id = self.change(|c| {
             if c.connections.iter().any(|o| o.id != new.id && naming::clean(&o.name) == naming::clean(&new.name)) {
                 return Err("Another connection has this name.".into());
@@ -307,10 +325,11 @@ impl App {
         let link = self.links.write().remove(id);
         if let Some(l) = link {
             l.shut_down().await;
+            l.alarms.leave().await;
         }
         self.picked.write().remove(id);
         self.pending.write().remove(id);
-        for f in ["tags", "last", "alive"] {
+        for f in ["tags", "last", "alive", "alarms"] {
             self.store.remove(&format!("{f}-{id}.json"));
         }
         Ok(())
@@ -333,12 +352,16 @@ impl App {
                 })
                 .collect()
         });
+        let stream = |c: &Connection| alarms::stream(&cfg.prefix, &c.name);
+        *self.outbox.streams.write() = cfg.connections.iter().map(stream).collect();
+        let want = alarms::Plan { stream: stream(&conn), alarms: conn.alarms.clone() };
         let link = self.links.read().get(id).cloned();
         match link {
-            Some(l) => l.apply(conn, plan, &cfg.groups),
+            Some(l) => l.apply(conn, plan, &cfg.groups, want),
             None => {
-                let l = Link::new(conn.clone(), self.identity.clone(), self.sender.clone(), self.store.clone());
-                l.apply(conn, plan, &cfg.groups);
+                let a = Alarms::open(id, self.store.clone(), self.outbox.clone());
+                let l = Link::new(conn.clone(), self.identity.clone(), self.sender.clone(), self.store.clone(), a);
+                l.apply(conn, plan, &cfg.groups, want);
                 self.links.write().insert(id.into(), l.clone());
                 tokio::spawn(l.run());
             }
@@ -935,7 +958,7 @@ impl App {
 
     pub fn status(&self) -> serde_json::Value {
         let cfg = self.cfg.read();
-        let s = &self.sender;
+        let (s, o) = (&self.sender, &self.outbox);
         let links = self.links.read();
         let picked = self.picked.read();
         let conns: Vec<_> = cfg
@@ -952,6 +975,8 @@ impl App {
                     "received": l.map_or(0, |l| l.received.load(Relaxed)),
                     "clock_skew_ms": l.map_or(0, |l| l.clock_skew_ms()),
                     "pending": self.pending.read().get(&c.id).map_or(0, Vec::len),
+                    "alarms": l.map(|l| l.alarms.status()),
+                    "alarms_received": l.map_or(0, |l| l.alarms.received.load(Relaxed)),
                 })
             })
             .collect();
@@ -967,6 +992,14 @@ impl App {
                 "lost": s.lost.load(Relaxed),
                 "last_refusal": *s.last_refusal.lock(),
                 "disk_bytes": s.disk_bytes(),
+            },
+            "alarms": {
+                "state": *o.state.read(),
+                "sent": o.sent.load(Relaxed),
+                "waiting": o.waiting.load(Relaxed),
+                "lost": o.lost.load(Relaxed),
+                "last_refusal": *o.last_refusal.lock(),
+                "disk_bytes": o.disk_bytes(),
             },
             "connections": conns,
         })
@@ -1065,6 +1098,9 @@ fn check_connection(c: &mut Connection) -> Res<()> {
     if c.name.is_empty() || c.name.len() > 100 {
         return Err("Give the connection a short name, for example dcs1.".into());
     }
+    if !(1..=1000).contains(&c.alarms.min_severity) {
+        return Err("The lowest severity must be 1 to 1000.".into());
+    }
     c.url = opc::full_url(&c.url)?;
     naming::check_pattern(&c.pattern)?;
     check_tags(&c.tags)
@@ -1159,6 +1195,7 @@ pub fn new_connection() -> Connection {
         pattern: config::default_pattern(),
         tags: Tags::new(),
         folders: Vec::new(),
+        alarms: Default::default(),
     }
 }
 
